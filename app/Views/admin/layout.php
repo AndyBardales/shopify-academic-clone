@@ -430,7 +430,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 </script>
-<script src="<?= $baseUrl ?>/assets/js/shopcms-guard.js?v=20261123a"></script>
+<script src="<?= $baseUrl ?>/assets/js/shopcms-guard.js?v=20261128a"></script>
 </body>
 </html>
 

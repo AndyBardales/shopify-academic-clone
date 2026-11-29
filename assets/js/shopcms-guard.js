@@ -36,52 +36,57 @@
 
     function sanitizeInput(input) {
         if (!isNumericInput(input)) return;
+        if (input.dataset && input.dataset.scmsSanitizing === '1') return;
 
-        const isDecimal = isDecimalInput(input);
-        const defaultValue = isDecimal ? '0.00' : '0';
-        let val = input.value;
-
-        // 1. Detección de badInput (cuando el usuario escribe letras o formato exponencial como 10e)
-        if (input.validity && input.validity.badInput) {
-            input.value = defaultValue;
-            triggerEvents(input);
-            return;
+        if (input.dataset) {
+            input.dataset.scmsSanitizing = '1';
         }
+        try {
+            const isDecimal = isDecimalInput(input);
+            const defaultValue = isDecimal ? '0.00' : '0';
+            const prevVal = String(input.value ?? '');
+            const isBadInput = Boolean(input.validity && input.validity.badInput);
+            let val = input.value;
+            let nextVal = null;
 
-        // 2. Si el valor está vacío: si es requerido se asigna valor por defecto, si es opcional se permite vacío
-        if (val === null || val === undefined || String(val).trim() === '') {
-            if (input.required) {
-                input.value = defaultValue;
+            // 1. Detección de badInput (cuando el usuario escribe letras o formato exponencial como 10e)
+            if (isBadInput) {
+                nextVal = defaultValue;
+            } else if (val === null || val === undefined || String(val).trim() === '') {
+                // 2. Si el valor está vacío: si es requerido se asigna valor por defecto, si es opcional se permite vacío
+                if (input.required) {
+                    nextVal = defaultValue;
+                } else {
+                    return;
+                }
+            } else {
+                // 3. Limpiar cualquier caracter extraño si viniera como texto
+                let cleanVal = String(val).trim();
+                // Si contiene letras o exponentes 'e' / 'E'
+                if (/[a-zA-Z]/.test(cleanVal)) {
+                    nextVal = defaultValue;
+                } else {
+                    let num = parseFloat(cleanVal);
+                    // 4. Si es NaN o es negativo (< 0), cambiar por defecto a 0
+                    if (isNaN(num) || num < 0) {
+                        nextVal = defaultValue;
+                    } else if (isDecimal) {
+                        // 5. Formato uniforme
+                        nextVal = num.toFixed(2);
+                    } else {
+                        nextVal = Math.floor(num).toString();
+                    }
+                }
+            }
+
+            if (nextVal !== null && (isBadInput || nextVal !== prevVal)) {
+                input.value = nextVal;
                 triggerEvents(input);
             }
-            return;
-        }
-
-        // 3. Limpiar cualquier caracter extraño si viniera como texto
-        let cleanVal = String(val).trim();
-        // Si contiene letras o exponentes 'e' / 'E'
-        if (/[a-zA-Z]/.test(cleanVal)) {
-            input.value = defaultValue;
-            triggerEvents(input);
-            return;
-        }
-
-        let num = parseFloat(cleanVal);
-
-        // 4. Si es NaN o es negativo (< 0), cambiar por defecto a 0
-        if (isNaN(num) || num < 0) {
-            input.value = defaultValue;
-            triggerEvents(input);
-            return;
-        }
-
-        // 5. Formato uniforme
-        if (isDecimal) {
-            input.value = num.toFixed(2);
-            triggerEvents(input);
-        } else {
-            input.value = Math.floor(num).toString();
-            triggerEvents(input);
+        } finally {
+            if (input.dataset) {
+                delete input.dataset.scmsSanitizing;
+            }
         }
     }
 
@@ -122,12 +127,22 @@
     // =========================================================================
     let overlayElem = null;
 
+    function getFormAction(form) {
+        if (!form || typeof form.getAttribute !== 'function') return '';
+        return String(form.getAttribute('action') || '');
+    }
+
+    function getFormMethod(form) {
+        if (!form || typeof form.getAttribute !== 'function') return '';
+        return String(form.getAttribute('method') || '');
+    }
+
     function isExcludedForm(form) {
         if (!form || form.nodeType !== 1) return true;
-        if (form.method && form.method.toLowerCase() === 'get' && !form.dataset.lock) return true;
+        if (getFormMethod(form).toLowerCase() === 'get' && !form.dataset.lock) return true;
         if (form.dataset.noGuard === 'true' || form.dataset.authForm === 'true') return true;
 
-        const action = (form.action || '').toLowerCase();
+        const action = getFormAction(form).toLowerCase();
         if (action.includes('login') || action.includes('logout') || action.includes('register') || action.includes('auth')) {
             return true;
         }
@@ -241,7 +256,7 @@
         }
 
         // Si es formulario de tienda pública salvo checkout final, no bloquear UI
-        const action = (form.action || '').toLowerCase();
+        const action = getFormAction(form).toLowerCase();
         if (!isAdminContext && !action.includes('checkout/process')) {
             return;
         }
@@ -1396,7 +1411,7 @@
                     btn.style.opacity = '0.72';
                     btn.style.cursor = 'wait';
                     if (btn.tagName === 'BUTTON') {
-                        btn.textContent = form.action.indexOf('/checkout/process') !== -1
+                        btn.textContent = getFormAction(form).indexOf('/checkout/process') !== -1
                             ? 'Confirmando pedido...'
                             : 'Procesando...';
                     }

@@ -236,7 +236,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const checked = document.querySelector('input[name="payment_method"]:checked');
     if (!checked) {
         const first = document.querySelector('input[name="payment_method"]');
-        if (first) first.checked = true;
+        if (first) {
+            first.checked = true;
+            first.dispatchEvent(new Event('change', { bubbles: true }));
+        }
     }
     toggleBankInstructionsBox();
 });
