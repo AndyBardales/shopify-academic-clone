@@ -82,9 +82,15 @@ $initialDesc = $initialVariant ? $initialVariant['description'] : $variantPayloa
 $initialSpecs = $initialVariant ? $initialVariant['specs'] : $variantPayload['base_specs'];
 $revCount = count($reviews);
 $reviewLabel = ($revCount === 1) ? '1 opinión de clientes' : "{$revCount} opiniones de clientes";
+$prodCfg = $themeConfig['templates']['product']['sections'] ?? [];
+$pMain = $prodCfg['product_main'] ?? [];
+$pRev = $prodCfg['product_reviews'] ?? [];
+$prodBuiltIn = [];
 ?>
 
-<main class="container" style="padding-top: 50px; padding-bottom: 90px;">
+<?php ob_start(); ?>
+<section data-theme-section="product_main" data-section-label="Ficha de Producto" style="padding: 50px 0 30px;">
+    <div class="container">
     <div class="product-detail-layout">
         <!-- GALERÍA EDITORIAL MÚLTIPLE -->
         <?= \ShopCMS\Core\ThemeManager::renderProductGallery(
@@ -102,7 +108,7 @@ $reviewLabel = ($revCount === 1) ? '1 opinión de clientes' : "{$revCount} opini
                 <?= htmlspecialchars($product['category_name'] ?? 'Colección Exclusiva') ?>
             </div>
 
-            <h1><?= htmlspecialchars($product['name']) ?></h1>
+            <h1 style="font-size: <?= (int)($pMain['title_size'] ?? 32) ?>px;"><?= htmlspecialchars($product['name']) ?></h1>
 
             <!-- CALIFICACIÓN ESTRELLAS -->
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 20px;">
@@ -129,7 +135,7 @@ $reviewLabel = ($revCount === 1) ? '1 opinión de clientes' : "{$revCount} opini
             </div>
 
             <!-- PRECIO -->
-            <div class="price-box">
+            <div class="price-box" style="font-size: <?= (int)($pMain['price_size'] ?? 24) ?>px;">
                 <span id="display_price"><?= $currency['symbol'] ?><?= number_format($initialPrice, 2) ?></span>
                 <span id="display_compare_price" style="display: <?= ($initialCompare !== null && $initialCompare > $initialPrice) ? 'inline' : 'none' ?>; font-size: 18px; color: #A3A3A3; text-decoration: line-through; margin-left: 12px; font-weight: 400;">
                     <?= ($initialCompare !== null && $initialCompare > $initialPrice) ? ($currency['symbol'] . number_format($initialCompare, 2)) : '' ?>
@@ -145,6 +151,7 @@ $reviewLabel = ($revCount === 1) ? '1 opinión de clientes' : "{$revCount} opini
 
             <!-- FORMULARIO AGREGAR AL CARRITO -->
             <form method="POST" action="<?= $baseUrl ?>/cart/add">
+                <?= \ShopCMS\Core\Security::csrfField() ?>
                 <input type="hidden" name="product_id" value="<?= $product['id'] ?>">
 
                 <!-- SELECTORES VISUALES DE VARIANTES FASHION -->
@@ -170,7 +177,7 @@ $reviewLabel = ($revCount === 1) ? '1 opinión de clientes' : "{$revCount} opini
                             <circle cx="20" cy="21" r="1"></circle>
                             <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
                         </svg>
-                        Añadir al Carrito
+                        <span data-theme-field="buy_btn_text"><?= htmlspecialchars($pMain['buy_btn_text'] ?? 'Añadir al Carrito') ?></span>
                     </button>
                     <button type="submit" id="buy_now_btn" name="buy_now" value="1" data-buy-now="1" class="btn-store" style="flex: 1 1 140px; padding: 12px; background: transparent; color: #171717; border: 1.5px solid #171717; font-weight: 700; border-radius: 0;" <?= $initialQty <= 0 ? 'disabled' : '' ?>>
                         Comprar ahora
@@ -190,24 +197,35 @@ $reviewLabel = ($revCount === 1) ? '1 opinión de clientes' : "{$revCount} opini
             <?= \ShopCMS\Core\StorefrontExperience::renderProductSpecsBlock($initialSpecs) ?>
         </div>
     </div>
+    </div>
+</section>
+<?php $prodBuiltIn['product_main'] = ob_get_clean(); ?>
 
-    <!-- SECCIÓN DE RESEÑAS FASHION -->
-    <!-- SECCIÓN DE RESEÑAS FASHION -->
-    <?= \ShopCMS\Core\StorefrontExperience::renderProductReviewsSection(
-        $product,
-        $reviews ?? [],
-        $baseUrl,
-        [
-            'title'         => 'Experiencias & Valoraciones',
-            'serif'         => true,
-            'star_active'   => '#171717',
-            'star_empty'    => '#E5E5E5',
-            'use_container' => false,
-        ]
-    ) ?>
+<?php
+$prodBuiltIn['product_reviews'] = \ShopCMS\Core\StorefrontExperience::renderProductReviewsSection(
+    $product,
+    $reviews ?? [],
+    $baseUrl,
+    [
+        'title'         => $pRev['title'] ?? 'Experiencias & Valoraciones',
+        'serif'         => true,
+        'star_active'   => '#171717',
+        'star_empty'    => '#E5E5E5',
+        'use_container' => true,
+    ]
+);
+?>
 
-    <!-- HOOK PARA RECOMENDACIONES (Related Products) -->
-    <?php \ShopCMS\Core\PluginManager::doAction('product_page_bottom', $product); ?>
+<?php ob_start(); ?>
+<section data-theme-section="product_related" data-section-label="Productos Relacionados" style="padding: 20px 0 60px;">
+    <div class="container">
+        <?php \ShopCMS\Core\PluginManager::doAction('product_page_bottom', $product); ?>
+    </div>
+</section>
+<?php $prodBuiltIn['product_related'] = ob_get_clean(); ?>
+
+<main class="scms-template-sections">
+    <?php \ShopCMS\Core\ThemeCustomizer::renderOrderedSections($themeSlug ?? 'fashion', 'product', $prodBuiltIn, $baseUrl); ?>
 </main>
 
 <?php \ShopCMS\Core\ThemeManager::renderFooter(get_defined_vars()); ?>

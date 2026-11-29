@@ -69,6 +69,7 @@ if ($configExists) {
 }
 
 $isInstallerAdmin = (($_SESSION['user_role'] ?? '') === 'admin' && !empty($_SESSION['user_id']));
+$isInstalledLocked = ($configExists && $dbHealthy);
 $validInstallPost = ($_SERVER['REQUEST_METHOD'] === 'POST')
     && is_string($_POST['_csrf'] ?? null)
     && hash_equals($installCsrf, (string)$_POST['_csrf']);
@@ -80,7 +81,7 @@ if ($action === 'force_reinstall') {
     if (!$validInstallPost) {
         http_response_code(403);
         $error = 'Solicitud no autorizada para reiniciar la instalación (se requiere confirmación POST válida).';
-    } elseif ($configExists && $dbHealthy && !$isInstallerAdmin) {
+    } elseif ($isInstalledLocked && !$isInstallerAdmin) {
         http_response_code(403);
         $error = 'ShopCMS ya está instalado y operativo. Debes iniciar sesión como Administrador para reinstalar.';
     } else {
@@ -117,7 +118,7 @@ if ($action === 'execute_repair' && $configExists && ($missingTables || $dbConne
                 '{prefix}' => $prefix,
                 '{store_name}' => 'Mi Tienda ShopCMS',
                 '{store_email}' => 'contacto@mitienda.com'
-            ]);
+            ], true);
 
             $adminCheck = $pdo->query("SELECT id FROM `{$prefix}users` WHERE role = 'admin' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
             if (!$adminCheck) {
@@ -139,9 +140,98 @@ if ($action === 'execute_repair' && $configExists && ($missingTables || $dbConne
 }
 
 // =========================================================================
-// FUNCIÓN ROBUSTA DE EJECUCIÓN SQL
+// FUNCIÓN ROBUSTA DE EJECUCIÓN SQL (Parser sensible a comillas)
 // =========================================================================
-function executeSqlStatements(PDO $pdo, string $filePath, array $replacements = []): void {
+function splitSqlStatements(string $sql): array {
+    $statements = [];
+    $current = '';
+    $len = strlen($sql);
+    $inSingle = false;
+    $inDouble = false;
+    $inBacktick = false;
+    $inLineComment = false;
+    $inBlockComment = false;
+
+    for ($i = 0; $i < $len; $i++) {
+        $ch = $sql[$i];
+        $next = ($i + 1 < $len) ? $sql[$i + 1] : '';
+
+        if ($inLineComment) {
+            if ($ch === "\n") {
+                $inLineComment = false;
+                $current .= "\n";
+            }
+            continue;
+        }
+
+        if ($inBlockComment) {
+            if ($ch === '*' && $next === '/') {
+                $inBlockComment = false;
+                $i++;
+            }
+            continue;
+        }
+
+        if (!$inSingle && !$inDouble && !$inBacktick) {
+            if ($ch === '-' && $next === '-' && ($i + 2 >= $len || ctype_space($sql[$i + 2]))) {
+                $inLineComment = true;
+                $i++;
+                continue;
+            }
+            if ($ch === '/' && $next === '*') {
+                $inBlockComment = true;
+                $i++;
+                continue;
+            }
+            if ($ch === ';') {
+                $trimmed = trim($current);
+                if ($trimmed !== '') {
+                    $statements[] = $trimmed;
+                }
+                $current = '';
+                continue;
+            }
+        }
+
+        if ($ch === '\\' && ($inSingle || $inDouble)) {
+            $current .= $ch;
+            if ($i + 1 < $len) {
+                $current .= $sql[$i + 1];
+                $i++;
+            }
+            continue;
+        }
+
+        if ($ch === "'" && !$inDouble && !$inBacktick) {
+            if ($inSingle && $next === "'") {
+                $current .= "''";
+                $i++;
+                continue;
+            }
+            $inSingle = !$inSingle;
+        } elseif ($ch === '"' && !$inSingle && !$inBacktick) {
+            if ($inDouble && $next === '"') {
+                $current .= '""';
+                $i++;
+                continue;
+            }
+            $inDouble = !$inDouble;
+        } elseif ($ch === '`' && !$inSingle && !$inDouble) {
+            $inBacktick = !$inBacktick;
+        }
+
+        $current .= $ch;
+    }
+
+    $trimmed = trim($current);
+    if ($trimmed !== '') {
+        $statements[] = $trimmed;
+    }
+
+    return $statements;
+}
+
+function executeSqlStatements(PDO $pdo, string $filePath, array $replacements = [], bool $ignoreDuplicates = false): void {
     if (!file_exists($filePath)) {
         throw new Exception("Archivo SQL no encontrado: " . basename($filePath));
     }
@@ -157,26 +247,19 @@ function executeSqlStatements(PDO $pdo, string $filePath, array $replacements = 
     // Desactivar temporalmente foreign keys
     $pdo->exec("SET FOREIGN_KEY_CHECKS = 0;");
 
-    // Limpiar comentarios de línea (-- ...)
-    $lines = explode("\n", $sqlContent);
-    $cleanSql = "";
-    foreach ($lines as $line) {
-        $trimmed = trim($line);
-        if (str_starts_with($trimmed, '--') || str_starts_with($trimmed, '/*') || empty($trimmed)) {
-            continue;
+    try {
+        $statements = splitSqlStatements($sqlContent);
+        foreach ($statements as $stmt) {
+            if ($ignoreDuplicates) {
+                $stmt = preg_replace('/^INSERT\s+INTO\b/i', 'INSERT IGNORE INTO', $stmt);
+            }
+            if (!empty($stmt)) {
+                $pdo->exec($stmt);
+            }
         }
-        $cleanSql .= $line . "\n";
+    } finally {
+        $pdo->exec("SET FOREIGN_KEY_CHECKS = 1;");
     }
-
-    // Separar por punto y coma (;)
-    $statements = array_filter(array_map('trim', explode(';', $cleanSql)));
-    foreach ($statements as $stmt) {
-        if (!empty($stmt)) {
-            $pdo->exec($stmt);
-        }
-    }
-
-    $pdo->exec("SET FOREIGN_KEY_CHECKS = 1;");
 }
 
 // =========================================================================
@@ -301,50 +384,67 @@ function validateStrongAdminPassword(string $password): ?string {
 }
 
 // =========================================================================
+// GUARDA DE INSTALACIÓN: Bloquear pasos 2/3 si ShopCMS ya está instalado y sano
+// =========================================================================
+if ($isInstalledLocked && $action !== 'force_reinstall') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        http_response_code(403);
+        $error = 'ShopCMS ya está instalado y protegido. Inicia sesión como Administrador si deseas reinstalar.';
+    }
+}
+
+// =========================================================================
 // PASO 2: Procesar Conexión y Verificación de BD
 // =========================================================================
-if ($step === 2 && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $dbHost = trim($_POST['db_host'] ?? 'localhost');
-    $dbPort = trim($_POST['db_port'] ?? '3306');
-    $dbName = trim($_POST['db_name'] ?? 'shopcms_db');
-    $dbUser = trim($_POST['db_user'] ?? 'root');
-    $dbPass = $_POST['db_pass'] ?? '';
-    $dbPrefix = trim($_POST['db_prefix'] ?? 'shop_');
-
-    if (empty($dbHost) || empty($dbName) || empty($dbUser)) {
-        $error = 'Por favor completa todos los campos requeridos de la base de datos.';
-    } elseif (!preg_match('/^[a-zA-Z0-9_]{1,64}$/', $dbName)) {
-        $error = 'El nombre de la base de datos solo puede contener letras, números y guion bajo (_), sin espacios ni símbolos.';
-    } elseif (!preg_match('/^[a-zA-Z0-9_]{1,20}$/', $dbPrefix)) {
-        $error = 'El prefijo de tablas solo puede contener letras, números y guion bajo (_).';
+if (!$isInstalledLocked && $step === 2 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!$validInstallPost) {
+        http_response_code(403);
+        $error = 'Token de seguridad CSRF inválido. Recarga el asistente e inténtalo de nuevo.';
     } else {
-        try {
-            // 1. Probar conexión al servidor MySQL
-            $dsn = "mysql:host={$dbHost};port={$dbPort};charset=utf8mb4";
-            $pdo = new PDO($dsn, $dbUser, $dbPass, [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_TIMEOUT => 5
-            ]);
+        $dbHost = trim($_POST['db_host'] ?? 'localhost');
+        $dbPort = trim($_POST['db_port'] ?? '3306');
+        $dbName = trim($_POST['db_name'] ?? 'shopcms_db');
+        $dbUser = trim($_POST['db_user'] ?? 'root');
+        $dbPass = $_POST['db_pass'] ?? '';
+        $dbPrefix = trim($_POST['db_prefix'] ?? 'shop_');
 
-            // 2. Validar que no exista colisión con una BD que ya tenga tablas o datos previos
-            validateInstallerDatabaseTarget($pdo, $dbName, $dbPrefix);
+        if (empty($dbHost) || empty($dbName) || empty($dbUser)) {
+            $error = 'Por favor completa todos los campos requeridos de la base de datos.';
+        } elseif (!preg_match('/^[a-zA-Z0-9_]{1,64}$/', $dbName)) {
+            $error = 'El nombre de la base de datos solo puede contener letras, números y guion bajo (_), sin espacios ni símbolos.';
+        } elseif (!preg_match('/^[a-zA-Z0-9_]{1,20}$/', $dbPrefix)) {
+            $error = 'El prefijo de tablas solo puede contener letras, números y guion bajo (_).';
+        } elseif (!preg_match('/^[0-9]{1,5}$/', $dbPort)) {
+            $error = 'El puerto de MySQL debe ser un número válido (ej. 3306).';
+        } else {
+            try {
+                // 1. Probar conexión al servidor MySQL
+                $dsn = "mysql:host={$dbHost};port={$dbPort};charset=utf8mb4";
+                $pdo = new PDO($dsn, $dbUser, $dbPass, [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_TIMEOUT => 5
+                ]);
 
-            // Guardar configuración validada en la sesión (la BD se creará al finalizar el Paso 3)
-            $_SESSION['install_db'] = [
-                'host' => $dbHost,
-                'port' => $dbPort,
-                'name' => $dbName,
-                'user' => $dbUser,
-                'pass' => $dbPass,
-                'prefix' => $dbPrefix
-            ];
+                // 2. Validar que no exista colisión con una BD que ya tenga tablas o datos previos
+                validateInstallerDatabaseTarget($pdo, $dbName, $dbPrefix);
 
-            header('Location: index.php?step=3');
-            exit;
-        } catch (PDOException $e) {
-            $error = 'Error de conexión MySQL: ' . $e->getMessage() . '. Verifica que el módulo MySQL esté iniciado en XAMPP.';
-        } catch (Exception $e) {
-            $error = $e->getMessage();
+                // Guardar configuración validada en la sesión (la BD se creará al finalizar el Paso 3)
+                $_SESSION['install_db'] = [
+                    'host' => $dbHost,
+                    'port' => $dbPort,
+                    'name' => $dbName,
+                    'user' => $dbUser,
+                    'pass' => $dbPass,
+                    'prefix' => $dbPrefix
+                ];
+
+                header('Location: index.php?step=3');
+                exit;
+            } catch (PDOException $e) {
+                $error = 'Error de conexión MySQL: ' . $e->getMessage() . '. Verifica que el módulo MySQL esté iniciado en XAMPP.';
+            } catch (Exception $e) {
+                $error = $e->getMessage();
+            }
         }
     }
 }
@@ -352,121 +452,155 @@ if ($step === 2 && $_SERVER['REQUEST_METHOD'] === 'POST') {
 // =========================================================================
 // PASO 3: Procesar Instalación Completa
 // =========================================================================
-if ($step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $storeName = trim($_POST['store_name'] ?? 'Mi Tienda ShopCMS');
-    $storeEmail = trim($_POST['store_email'] ?? 'contacto@mitienda.com');
-    $storeCurrency = trim($_POST['store_currency'] ?? 'USD');
-    $adminName = trim($_POST['admin_name'] ?? 'Administrador');
-    $adminEmail = trim($_POST['admin_email'] ?? 'admin@shopcms.local');
-    $adminPass = $_POST['admin_password'] ?? '';
-    $adminPassConfirm = $_POST['admin_password_confirm'] ?? '';
-
-    $passStrengthErr = validateStrongAdminPassword($adminPass);
-
-    if (empty($storeName) || empty($storeEmail) || empty($adminName) || empty($adminEmail) || empty($adminPass)) {
-        $error = 'Todos los campos marcados con (*) son obligatorios.';
-    } elseif (!filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
-        $error = 'El correo electrónico del administrador no es válido.';
-    } elseif ($passStrengthErr !== null) {
-        $error = $passStrengthErr;
-    } elseif ($adminPass !== $adminPassConfirm) {
-        $error = 'Las contraseñas no coinciden.';
-    } elseif (!isset($_SESSION['install_db'])) {
-        $error = 'Faltan los datos de conexión de la base de datos. Por favor regresa al paso 2.';
+if (!$isInstalledLocked && $step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!$validInstallPost) {
+        http_response_code(403);
+        $error = 'Token de seguridad CSRF inválido. Recarga el asistente e inténtalo de nuevo.';
     } else {
-        $db = $_SESSION['install_db'];
+        $storeName = trim($_POST['store_name'] ?? 'Mi Tienda ShopCMS');
+        $storeEmail = trim($_POST['store_email'] ?? 'contacto@mitienda.com');
+        $currencySymbols = [
+            'USD' => '$',
+            'PEN' => 'S/',
+            'EUR' => '€',
+            'MXN' => '$',
+            'COP' => '$',
+        ];
+        $storeCurrency = strtoupper(trim((string)($_POST['store_currency'] ?? 'PEN')));
+        if (!isset($currencySymbols[$storeCurrency])) {
+            $storeCurrency = 'PEN';
+        }
+        $storeCurrencySymbol = $currencySymbols[$storeCurrency];
+        $adminName = trim($_POST['admin_name'] ?? 'Administrador');
+        $adminEmail = trim($_POST['admin_email'] ?? 'admin@shopcms.local');
+        $adminPass = $_POST['admin_password'] ?? '';
+        $adminPassConfirm = $_POST['admin_password_confirm'] ?? '';
 
-        try {
-            // 1. Conectar a MySQL
-            $dsn = "mysql:host={$db['host']};port={$db['port']};charset=utf8mb4";
-            $pdo = new PDO($dsn, $db['user'], $db['pass'], [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
-            ]);
+        $passStrengthErr = validateStrongAdminPassword($adminPass);
 
-            // 2. Reverificar que la BD siga libre/vacía antes de crear tablas
-            $safeDbName = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$db['name']);
-            $safePrefix = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$db['prefix']);
-            validateInstallerDatabaseTarget($pdo, $safeDbName, $safePrefix);
+        if (empty($storeName) || empty($storeEmail) || empty($adminName) || empty($adminEmail) || empty($adminPass)) {
+            $error = 'Todos los campos marcados con (*) son obligatorios.';
+        } elseif (!filter_var($storeEmail, FILTER_VALIDATE_EMAIL)) {
+            $error = 'El correo de contacto de la tienda no es válido.';
+        } elseif (!filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+            $error = 'El correo electrónico del administrador no es válido.';
+        } elseif ($passStrengthErr !== null) {
+            $error = $passStrengthErr;
+        } elseif ($adminPass !== $adminPassConfirm) {
+            $error = 'Las contraseñas no coinciden.';
+        } elseif (!isset($_SESSION['install_db'])) {
+            $error = 'Faltan los datos de conexión de la base de datos. Por favor regresa al paso 2.';
+        } else {
+            $db = $_SESSION['install_db'];
 
-            $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
-            $pdo->exec("USE `{$safeDbName}`;");
+            try {
+                // 1. Conectar a MySQL
+                $dsn = "mysql:host={$db['host']};port={$db['port']};charset=utf8mb4";
+                $pdo = new PDO($dsn, $db['user'], $db['pass'], [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
+                ]);
 
-            // 3. Ejecutar schema.sql con nuestra función robusta
-            executeSqlStatements($pdo, __DIR__ . '/schema.sql', ['{prefix}' => $db['prefix']]);
+                // 2. Reverificar que la BD siga libre/vacía antes de crear tablas
+                $safeDbName = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$db['name']);
+                $safePrefix = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$db['prefix']);
+                if ($safePrefix === '') {
+                    $safePrefix = 'shop_';
+                }
+                validateInstallerDatabaseTarget($pdo, $safeDbName, $safePrefix);
 
-            // 4. Ejecutar seeds.sql
-            executeSqlStatements($pdo, __DIR__ . '/seeds.sql', [
-                '{prefix}' => $db['prefix'],
-                '{store_name}' => addslashes($storeName),
-                '{store_email}' => addslashes($storeEmail)
-            ]);
+                $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+                $pdo->exec("USE `{$safeDbName}`;");
 
-            // 5. Insertar / Actualizar Administrador
-            $passwordHash = password_hash($adminPass, PASSWORD_BCRYPT);
-            $userCheck = $pdo->prepare("SELECT id FROM `{$db['prefix']}users` WHERE email = ?");
-            $userCheck->execute([$adminEmail]);
-            $existingAdmin = $userCheck->fetch();
-            if ($existingAdmin) {
-                $stmt = $pdo->prepare("UPDATE `{$db['prefix']}users` SET `name` = ?, `password` = ?, `role` = 'admin' WHERE `email` = ?");
-                $stmt->execute([$adminName, $passwordHash, $adminEmail]);
-                $adminId = (int)$existingAdmin['id'];
-            } else {
-                $stmt = $pdo->prepare("INSERT INTO `{$db['prefix']}users` (`name`, `email`, `password`, `role`) VALUES (?, ?, ?, 'admin')");
-                $stmt->execute([$adminName, $adminEmail, $passwordHash]);
-                $adminId = (int)$pdo->lastInsertId();
+                // 3. Ejecutar schema.sql con nuestra función robusta
+                executeSqlStatements($pdo, __DIR__ . '/schema.sql', ['{prefix}' => $safePrefix]);
+
+                // 4. Ejecutar seeds.sql (escapando comillas simples para SQL)
+                $sqlEsc = static fn(string $v): string => str_replace(["\\", "'"], ["\\\\", "\\'"], $v);
+                executeSqlStatements($pdo, __DIR__ . '/seeds.sql', [
+                    '{prefix}' => $safePrefix,
+                    '{store_name}' => $sqlEsc($storeName),
+                    '{store_email}' => $sqlEsc($storeEmail)
+                ]);
+
+                // 5. Insertar / Actualizar Administrador
+                $passwordHash = password_hash($adminPass, PASSWORD_BCRYPT);
+                $userCheck = $pdo->prepare("SELECT id FROM `{$safePrefix}users` WHERE email = ?");
+                $userCheck->execute([$adminEmail]);
+                $existingAdmin = $userCheck->fetch();
+                if ($existingAdmin) {
+                    $stmt = $pdo->prepare("UPDATE `{$safePrefix}users` SET `name` = ?, `password` = ?, `role` = 'admin', `is_active` = 1 WHERE `email` = ?");
+                    $stmt->execute([$adminName, $passwordHash, $adminEmail]);
+                    $adminId = (int)$existingAdmin['id'];
+                } else {
+                    $stmt = $pdo->prepare("INSERT INTO `{$safePrefix}users` (`name`, `email`, `password`, `role`, `is_active`) VALUES (?, ?, ?, 'admin', 1)");
+                    $stmt->execute([$adminName, $adminEmail, $passwordHash]);
+                    $adminId = (int)$pdo->lastInsertId();
+                }
+
+                // Actualizar moneda y símbolo de moneda de la tienda en settings
+                $stmtUpdate = $pdo->prepare("UPDATE `{$safePrefix}settings` SET `setting_value` = ? WHERE `setting_key` = ?");
+                $stmtUpdate->execute([$storeCurrency, 'store_currency']);
+                $stmtUpdate->execute([$storeCurrencySymbol, 'store_currency_symbol']);
+
+                // 6. Verificar que las tablas realmente existen ANTES de escribir config.php
+                $verifyTable = $pdo->query("SHOW TABLES LIKE '{$safePrefix}products'")->fetch();
+                if (!$verifyTable) {
+                    throw new Exception("Error crítico: Las tablas no pudieron crearse en la base de datos.");
+                }
+
+                // 7. Generar config.php con var_export() para evitar inyección/corrupción de PHP
+                $protocol = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ? "https://" : "http://";
+                $rawHost = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
+                $host = preg_match('/^[a-zA-Z0-9.\-:]+$/', $rawHost) ? $rawHost : 'localhost';
+                $scriptDir = str_replace('\\', '/', dirname(dirname((string)($_SERVER['SCRIPT_NAME'] ?? ''))));
+                $scriptDir = ($scriptDir === '/' || $scriptDir === '.') ? '' : rtrim($scriptDir, '/');
+                $baseUrl = rtrim($protocol . $host . $scriptDir, '/');
+                $appKey = bin2hex(random_bytes(16));
+
+                $configContent = "<?php\n";
+                $configContent .= "/**\n * ShopCMS Configuration File\n * Generado automáticamente el " . date('Y-m-d H:i:s') . "\n */\n\n";
+                $configContent .= "define('SHOPCMS_INSTALLED', true);\n";
+                $configContent .= "define('APP_KEY', " . var_export($appKey, true) . ");\n";
+                $configContent .= "define('APP_URL', " . var_export($baseUrl, true) . ");\n\n";
+                $configContent .= "// Credenciales de la Base de Datos\n";
+                $configContent .= "define('DB_HOST', " . var_export((string)$db['host'], true) . ");\n";
+                $configContent .= "define('DB_PORT', " . var_export((string)$db['port'], true) . ");\n";
+                $configContent .= "define('DB_NAME', " . var_export($safeDbName, true) . ");\n";
+                $configContent .= "define('DB_USER', " . var_export((string)$db['user'], true) . ");\n";
+                $configContent .= "define('DB_PASS', " . var_export((string)$db['pass'], true) . ");\n";
+                $configContent .= "define('DB_PREFIX', " . var_export($safePrefix, true) . ");\n\n";
+                $configContent .= "// Configuración de Entorno\n";
+                $configContent .= "define('APP_ENV', 'development');\n";
+                $configContent .= "define('APP_DEBUG', false);\n";
+
+                file_put_contents($configFile, $configContent);
+
+                // Iniciar sesión automáticamente como Administrador tras instalación limpia
+                @session_regenerate_id(true);
+                $_SESSION['user_id'] = $adminId;
+                $_SESSION['user_name'] = $adminName;
+                $_SESSION['user_email'] = $adminEmail;
+                $_SESSION['user_role'] = 'admin';
+                $_SESSION['installed_store'] = [
+                    'store_name' => $storeName,
+                    'admin_email' => $adminEmail,
+                ];
+                unset($_SESSION['install_db']);
+                $_SESSION['flash_success'] = '¡Instalación completada con éxito! Bienvenido al Panel de Administración de ShopCMS.';
+
+                // Redirigir directamente al panel admin
+                header('Location: ../admin');
+                exit;
+
+            } catch (Exception $e) {
+                $error = 'Error durante la instalación: ' . $e->getMessage();
             }
-
-            // Actualizar moneda de la tienda en settings
-            $stmtUpdate = $pdo->prepare("UPDATE `{$db['prefix']}settings` SET `setting_value` = ? WHERE `setting_key` = 'store_currency'");
-            $stmtUpdate->execute([$storeCurrency]);
-
-            // 6. Verificar que las tablas realmente existen ANTES de escribir config.php
-            $verifyTable = $pdo->query("SHOW TABLES LIKE '{$db['prefix']}products'")->fetch();
-            if (!$verifyTable) {
-                throw new Exception("Error crítico: Las tablas no pudieron crearse en la base de datos.");
-            }
-
-            // 7. Generar config.php
-            $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
-            $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-            $scriptDir = dirname(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
-            $baseUrl = rtrim($protocol . $host . $scriptDir, '/\\');
-            $appKey = bin2hex(random_bytes(16));
-
-            $configContent = "<?php\n";
-            $configContent .= "/**\n * ShopCMS Configuration File\n * Generado automáticamente el " . date('Y-m-d H:i:s') . "\n */\n\n";
-            $configContent .= "define('SHOPCMS_INSTALLED', true);\n";
-            $configContent .= "define('APP_KEY', '{$appKey}');\n";
-            $configContent .= "define('APP_URL', '{$baseUrl}');\n\n";
-            $configContent .= "// Credenciales de la Base de Datos\n";
-            $configContent .= "define('DB_HOST', '{$db['host']}');\n";
-            $configContent .= "define('DB_PORT', '{$db['port']}');\n";
-            $configContent .= "define('DB_NAME', '{$safeDbName}');\n";
-            $configContent .= "define('DB_USER', '{$db['user']}');\n";
-            $configContent .= "define('DB_PASS', '{$db['pass']}');\n";
-            $configContent .= "define('DB_PREFIX', '{$db['prefix']}');\n\n";
-            $configContent .= "// Configuración de Entorno\n";
-            $configContent .= "define('APP_ENV', 'development');\n";
-            $configContent .= "define('APP_DEBUG', false);\n";
-
-            file_put_contents($configFile, $configContent);
-
-            // Iniciar sesión automáticamente como Administrador tras instalación limpia
-            @session_regenerate_id(true);
-            $_SESSION['user_id'] = $adminId;
-            $_SESSION['user_name'] = $adminName;
-            $_SESSION['user_email'] = $adminEmail;
-            $_SESSION['user_role'] = 'admin';
-            $_SESSION['flash_success'] = '¡Instalación completada con éxito! Bienvenido al Panel de Administración de ShopCMS.';
-
-            // Redirigir directamente al panel admin
-            header('Location: ../admin');
-            exit;
-
-        } catch (Exception $e) {
-            $error = 'Error durante la instalación: ' . $e->getMessage();
         }
     }
+}
+
+if ($step === 4 && empty($_SESSION['installed_store'])) {
+    $step = 1;
 }
 
 // Icono SVG Check reutilizable para pasos
@@ -493,9 +627,14 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
         <div class="installer-subtitle">Asistente de Configuración, Reparación e Instalación</div>
     </div>
 
-    <!-- CASO ESPECIAL: Si config.php existe y la base de datos está sana -->
-    <?php if ($configExists && $dbHealthy && !isset($_GET['step']) && empty($action)): ?>
+    <!-- CASO ESPECIAL: Si config.php existe y la base de datos está sana (siempre bloqueado sin importar ?step=) -->
+    <?php if ($isInstalledLocked): ?>
         <div class="installer-card" style="text-align: center;">
+            <?php if ($error): ?>
+                <div class="alert-box alert-error" style="text-align: left; margin-bottom: 18px;">
+                    <strong>Acceso restringido:</strong> <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
+                </div>
+            <?php endif; ?>
             <div class="success-icon" style="margin-bottom: 16px;">
                 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
@@ -656,6 +795,7 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
             <p class="description">Ingresa las credenciales de MySQL en XAMPP. El instalador probará la conexión y creará la base de datos automáticamente si aún no existe.</p>
 
             <form method="POST" action="index.php?step=2">
+                <input type="hidden" name="_csrf" value="<?= htmlspecialchars($installCsrf, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="form-row">
                     <div class="form-group">
                         <label for="db_host">Servidor de BD (Host) *</label>
@@ -706,6 +846,7 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
             <p class="description">Define los datos comerciales de tu tienda y la cuenta de acceso maestro al panel Polaris.</p>
 
             <form id="install-step3-form" method="POST" action="index.php?step=3" onsubmit="return validateInstallPassword();">
+                <input type="hidden" name="_csrf" value="<?= htmlspecialchars($installCsrf, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="form-row">
                     <div class="form-group">
                         <label for="store_name">Nombre de la Tienda *</label>
@@ -905,7 +1046,7 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
                 </div>
                 <h2><?= isset($_GET['repaired']) ? '¡Base de Datos Reparada con Éxito!' : '¡Instalación Completada con Éxito!' ?></h2>
                 <p class="description">
-                    Se crearon las 16 tablas del sistema, los 6 módulos base, los productos de demostración y la cuenta de administrador.
+                    Se crearon las 20 tablas del sistema, los 6 módulos base, los productos de demostración y la cuenta de administrador.
                 </p>
 
                 <div class="alert-box alert-info" style="text-align: left;">

@@ -217,8 +217,8 @@ foreach ($categories as $cat) {
                                 <div style="display: flex; gap: 4px; flex-shrink: 0;" class="cat-actions">
                                     <?php if ($parentActive): ?>
                                         <button type="button"
-                                            onclick='openNewCategory(<?= $parent['id'] ?>, <?= json_encode(htmlspecialchars($parent['name'])) ?>)'
-                                            title="Agregar subcategoría dentro de <?= htmlspecialchars(addslashes($parent['name'])) ?>"
+                                            onclick="openNewCategory(<?= (int)$parent['id'] ?>, <?= htmlspecialchars(json_encode((string)$parent['name'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)"
+                                            title="Agregar subcategoría dentro de <?= htmlspecialchars((string)$parent['name'], ENT_QUOTES, 'UTF-8') ?>"
                                             class="btn btn-secondary btn-sm"
                                             style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 5px 10px;">
                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -229,7 +229,7 @@ foreach ($categories as $cat) {
                                         </button>
                                     <?php endif; ?>
                                     <button type="button"
-                                        onclick='editCategory(<?= json_encode($parent) ?>)'
+                                        onclick="editCategory(<?= htmlspecialchars(json_encode($parent, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)"
                                         title="Editar categoría"
                                         class="btn btn-secondary btn-sm"
                                         style="padding: 5px 8px;">
@@ -302,7 +302,7 @@ foreach ($categories as $cat) {
                                             <!-- Acciones subcategoría -->
                                             <div style="display: flex; gap: 4px; flex-shrink: 0;" class="cat-actions">
                                                 <button type="button"
-                                                    onclick='editCategory(<?= json_encode($child) ?>)'
+                                                    onclick="editCategory(<?= htmlspecialchars(json_encode($child, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)"
                                                     title="Editar subcategoría"
                                                     class="btn btn-secondary btn-sm"
                                                     style="padding: 4px 7px;">
@@ -379,7 +379,7 @@ foreach ($categories as $cat) {
                                         </div>
                                     </div>
                                     <div style="display: flex; gap: 4px; flex-shrink: 0;" class="cat-actions">
-                                        <button type="button" onclick='editCategory(<?= json_encode($sub) ?>)' class="btn btn-secondary btn-sm" style="padding: 5px 8px;" title="Editar subcategoría">
+                                        <button type="button" onclick="editCategory(<?= htmlspecialchars(json_encode($sub, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)" class="btn btn-secondary btn-sm" style="padding: 5px 8px;" title="Editar subcategoría">
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                                                 <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -441,6 +441,7 @@ foreach ($categories as $cat) {
             </div>
 
             <form id="category-form" method="POST" action="<?= $baseUrl ?>/admin/categories/store">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
                 <input type="hidden" id="cat_id" name="cat_id" value="">
 
                 <div class="form-group">

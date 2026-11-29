@@ -24,16 +24,23 @@ class Auth {
     // ==========================================
     // AUTENTICACIÓN ADMINISTRATIVA (ADMIN / STAFF)
     // ==========================================
+    private static ?bool $adminActiveCache = null;
+
     public static function attempt(string $email, string $password): bool {
         self::init();
         $user = Database::fetch("SELECT * FROM " . Database::table('users') . " WHERE email = ? AND role IN ('admin', 'staff')", [$email]);
 
-        if ($user && password_verify($password, $user['password'])) {
+        if ($user && !empty($user['password']) && password_verify($password, $user['password'])) {
+            if (isset($user['is_active']) && (int)$user['is_active'] === 0) {
+                Security::auditLog('admin_login_blocked_inactive', ['user_id' => (int)$user['id']]);
+                return false;
+            }
             @session_regenerate_id(true);
             $_SESSION['user_id'] = $user['id'];
             $_SESSION['user_name'] = $user['name'];
             $_SESSION['user_email'] = $user['email'];
             $_SESSION['user_role'] = $user['role'];
+            self::$adminActiveCache = true;
             Security::auditLog('admin_login_success', ['user_id' => (int)$user['id'], 'role' => (string)$user['role']]);
             return true;
         }
@@ -49,7 +56,26 @@ class Auth {
 
     public static function isAdmin(): bool {
         self::init();
-        return self::check() && in_array($_SESSION['user_role'] ?? '', ['admin', 'staff']);
+        if (!self::check() || !in_array($_SESSION['user_role'] ?? '', ['admin', 'staff'], true)) {
+            return false;
+        }
+        if (self::$adminActiveCache === null) {
+            try {
+                $row = Database::fetch(
+                    "SELECT is_active, role FROM " . Database::table('users') . " WHERE id = ?",
+                    [(int)$_SESSION['user_id']]
+                );
+                if (!$row || (isset($row['is_active']) && (int)$row['is_active'] === 0) || !in_array($row['role'] ?? '', ['admin', 'staff'], true)) {
+                    self::$adminActiveCache = false;
+                    self::logout();
+                    return false;
+                }
+                self::$adminActiveCache = true;
+            } catch (\Throwable $e) {
+                self::$adminActiveCache = true;
+            }
+        }
+        return self::$adminActiveCache && isset($_SESSION['user_id']);
     }
 
     public static function user(): ?array {
@@ -65,6 +91,7 @@ class Auth {
 
     public static function logout(): void {
         self::init();
+        self::$adminActiveCache = null;
         $uid = (int)($_SESSION['user_id'] ?? 0);
         unset($_SESSION['user_id'], $_SESSION['user_name'], $_SESSION['user_email'], $_SESSION['user_role']);
         if ($uid > 0) {
@@ -146,36 +173,31 @@ class Auth {
 
     public static function customerRegister(string $name, string $email, string $password, ?string $phone = null, ?string $address = null): int {
         self::init();
-        $existing = Database::fetch("SELECT id, password, is_active FROM " . Database::table('users') . " WHERE email = ?", [$email]);
+        $existing = Database::fetch("SELECT id, role, password, is_active FROM " . Database::table('users') . " WHERE LOWER(email) = LOWER(?)", [$email]);
         $hashed = password_hash($password, PASSWORD_DEFAULT);
 
         if ($existing) {
             if (isset($existing['is_active']) && (int)$existing['is_active'] === 0) {
                 throw new \Exception("Esta cuenta se encuentra deshabilitada. Contacta al administrador de la tienda.");
             }
-            if (empty($existing['password'])) {
-                // Cliente sincronizado desde pedido previo o creado por admin sin contraseña web: reclamar cuenta
-                Database::update('users', [
-                    'name' => $name,
-                    'password' => $hashed,
-                    'phone' => $phone,
-                    'address' => $address
-                ], "id = :id", ['id' => (int)$existing['id']]);
-                $userId = (int)$existing['id'];
-            } else {
+            if (($existing['role'] ?? 'customer') !== 'customer') {
                 throw new \Exception("Ya existe una cuenta registrada con el correo electrónico '{$email}'. Por favor, inicia sesión.");
             }
-        } else {
-            $userId = Database::insert('users', [
-                'name' => $name,
-                'email' => $email,
-                'password' => $hashed,
-                'role' => 'customer',
-                'is_active' => 1,
-                'phone' => $phone,
-                'address' => $address
-            ]);
+            if (empty($existing['password'])) {
+                throw new \Exception("Ya existe un perfil asociado al correo '{$email}' sin contraseña web activa. Por seguridad, usa '¿Olvidaste tu contraseña?' o contacta con la tienda para habilitar tu acceso.");
+            }
+            throw new \Exception("Ya existe una cuenta registrada con el correo electrónico '{$email}'. Por favor, inicia sesión.");
         }
+
+        $userId = Database::insert('users', [
+            'name' => $name,
+            'email' => $email,
+            'password' => $hashed,
+            'role' => 'customer',
+            'is_active' => 1,
+            'phone' => $phone,
+            'address' => $address
+        ]);
 
         @session_regenerate_id(true);
         unset($_SESSION['cart'], $_SESSION['cart_discount'], $_SESSION['cart_coupon'], $_SESSION['cart_owner_id'], $_SESSION['cart_error']);

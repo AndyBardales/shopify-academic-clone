@@ -70,7 +70,7 @@ ob_start(); ?>
                     <div class="tech-card">
                         <div class="tech-card-image">
                             <?php if (!empty($p['featured_image'])): ?>
-                                <img src="<?= $baseUrl ?>/<?= htmlspecialchars($p['featured_image']) ?>" alt="<?= htmlspecialchars($p['name']) ?>">
+                                <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$p['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>">
                             <?php else: ?>
                                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.5">
                                     <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>

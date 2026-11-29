@@ -365,7 +365,7 @@ class StorefrontExperience {
             SELECT o.id, o.order_number, o.status, o.created_at, o.updated_at
             FROM " . Database::table('orders') . " o
             INNER JOIN " . Database::table('order_items') . " oi ON oi.order_id = o.id
-            WHERE (o.customer_id = ? OR LOWER(o.customer_email) = LOWER(?))
+            WHERE (o.customer_id = ? OR (o.customer_id IS NULL AND LOWER(o.customer_email) = LOWER(?)))
               AND oi.product_id = ?
               AND o.status NOT IN ('cancelled', 'returned')
             GROUP BY o.id, o.order_number, o.status, o.created_at, o.updated_at
@@ -377,7 +377,7 @@ class StorefrontExperience {
             FROM " . Database::table('reviews') . " r
             LEFT JOIN " . Database::table('orders') . " o ON r.order_id = o.id
             WHERE r.product_id = ?
-              AND (r.customer_id = ? OR LOWER(r.customer_email) = LOWER(?))
+              AND (r.customer_id = ? OR (r.customer_id IS NULL AND LOWER(r.customer_email) = LOWER(?)))
               AND r.status != 'hidden'
             ORDER BY r.id DESC
         ", [$productId, $customerId, $customerEmail]);
@@ -397,6 +397,7 @@ class StorefrontExperience {
         $reviewableOrders = [];
         $expiredUnreviewed = [];
         $inTransit = [];
+        $legacyAssigned = [];
 
         foreach ($orderRows as $o) {
             $oid = (int)$o['id'];
@@ -418,9 +419,16 @@ class StorefrontExperience {
             if (!empty($legacyReviews)) {
                 // Compatibilidad: reseña antigua creada antes de existir order_id
                 $rev = array_shift($legacyReviews);
+                $revId = (int)($rev['id'] ?? 0);
                 $rev['order_id'] = $oid;
                 $rev['order_number'] = $o['order_number'];
                 $revByOrderId[$oid] = $rev;
+                if ($revId > 0) {
+                    $legacyAssigned[$revId] = [
+                        'order_id' => $oid,
+                        'order_number' => $o['order_number'],
+                    ];
+                }
                 continue;
             }
 
@@ -433,6 +441,11 @@ class StorefrontExperience {
 
         $customerReviews = [];
         foreach ($reviewsRows as $r) {
+            $revId = (int)($r['id'] ?? 0);
+            if (empty($r['order_id']) && $revId > 0 && isset($legacyAssigned[$revId])) {
+                $r['order_id'] = $legacyAssigned[$revId]['order_id'];
+                $r['order_number'] = $legacyAssigned[$revId]['order_number'];
+            }
             $oid = !empty($r['order_id']) ? (int)$r['order_id'] : 0;
             $win = ['allowed' => true, 'days_left' => null, 'expires_at' => null];
             if ($oid > 0 && isset($deliveredOrdersMap[$oid])) {
@@ -440,8 +453,9 @@ class StorefrontExperience {
             } else {
                 $win = self::isWithinReviewWindow((string)$r['created_at'], $windowDays);
             }
-            $r['can_edit'] = !empty($win['allowed']);
-            $r['can_followup'] = !empty($win['allowed']) && trim((string)($r['followup_comment'] ?? '')) === '';
+            $isBlockedModeration = in_array((string)($r['status'] ?? ''), ['rejected', 'hidden'], true);
+            $r['can_edit'] = !$isBlockedModeration && !empty($win['allowed']);
+            $r['can_followup'] = !$isBlockedModeration && !empty($win['allowed']) && trim((string)($r['followup_comment'] ?? '')) === '';
             $r['days_left'] = $win['days_left'];
             $customerReviews[] = $r;
         }
@@ -908,7 +922,7 @@ class StorefrontExperience {
         $axisImages = $payload['axis_images'] ?? [[]];
         $initial = $payload['initial_variant'] ?? $variants[0];
         $initParts = $initial['parts'] ?? [];
-        $jsonPayload = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $jsonPayload = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 
         ob_start();
         ?>

@@ -82,9 +82,15 @@ class InventoryManager {
 
         if ($variantId !== null && $variantId > 0) {
             $var = Database::fetch("SELECT id, quantity FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ?", [$variantId, $productId]);
-            if ($var) {
-                $avail = (int)$var['quantity'];
+            if (!$var) {
+                return [
+                    'exists'    => false,
+                    'track'     => $track,
+                    'available' => 0,
+                    'threshold' => max(0, (int)$prod['low_stock_threshold']),
+                ];
             }
+            $avail = (int)$var['quantity'];
         }
 
         return [

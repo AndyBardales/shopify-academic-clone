@@ -337,7 +337,7 @@ $ordersWithCoupon = $ordersWithCoupon ?? 0;
                                 <td style="text-align: right; white-space: nowrap;">
                                     <div style="display: inline-flex; align-items: center; gap: 5px;">
                                         <button type="button"
-                                            onclick='editCoupon(<?= json_encode($c) ?>)'
+                                            onclick="editCoupon(<?= htmlspecialchars(json_encode($c, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)"
                                             class="btn btn-secondary btn-sm"
                                             style="display: inline-flex; align-items: center; gap: 4px; font-weight: 600;"
                                             title="Editar código, descuento o vigencia">
@@ -349,7 +349,7 @@ $ordersWithCoupon = $ordersWithCoupon ?? 0;
                                         </button>
 
                                         <button type="button"
-                                            onclick='duplicateCoupon(<?= json_encode($c) ?>)'
+                                            onclick="duplicateCoupon(<?= htmlspecialchars(json_encode($c, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)"
                                             class="btn btn-secondary btn-sm"
                                             style="padding: 5px 8px;"
                                             title="Duplicar como nuevo cupón">
@@ -435,6 +435,7 @@ $ordersWithCoupon = $ordersWithCoupon ?? 0;
             </div>
 
             <form id="coupon-form" method="POST" action="<?= $baseUrl ?>/admin/coupons/store">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
                 <input type="hidden" id="coupon_id" name="coupon_id" value="">
 
                 <div class="form-group">

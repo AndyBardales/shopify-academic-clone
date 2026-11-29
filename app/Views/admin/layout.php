@@ -218,6 +218,13 @@ function onMainImagePicked(input) {
     if (previewWrap) previewWrap.style.display = 'block';
 }
 
+function scmsNotifyFormDirty(el) {
+    const form = el ? (el.tagName === 'FORM' ? el : el.closest('form')) : document.querySelector('main form[method="POST"]');
+    if (form && window.ShopCMS && typeof window.ShopCMS.markDirty === 'function') {
+        window.ShopCMS.markDirty(form);
+    }
+}
+
 function clearMainImageSelection() {
     scmsShowMediaAlert('featured_image_error', []);
     const fileInp = document.getElementById('featured_image');
@@ -232,6 +239,7 @@ function clearMainImageSelection() {
     if (clrInp) clrInp.value = '1';
     if (img) img.src = '';
     if (wrap) wrap.style.display = 'none';
+    scmsNotifyFormDirty(clrInp || fileInp || urlInp);
 }
 
 function scmsCountExistingActiveGallery() {
@@ -340,6 +348,7 @@ function removePendingGalleryFile(removeIdx) {
     if (input) input.files = scmsGalleryQueue.files;
     scmsShowMediaAlert('gallery_validation_alert', []);
     renderGalleryQueue();
+    scmsNotifyFormDirty(input);
 }
 
 function addGalleryUrlInput() {
@@ -381,6 +390,7 @@ function removeGalleryUrlRow(btn) {
         if (inp) inp.value = '';
     }
     renderGalleryQueue();
+    scmsNotifyFormDirty(cont || btn);
 }
 
 function onVariantImagePicked(input) {
@@ -389,7 +399,7 @@ function onVariantImagePicked(input) {
     const err = scmsValidateImageFile(file);
     if (err) {
         input.value = '';
-        scmsShowMediaAlert('base-product-validation-alert', ['<strong>Error en foto de variante:</strong> ' + err]);
+        scmsShowMediaAlert('base-product-validation-alert', ['Error en foto de variante: ' + err]);
         return;
     }
     const box = input.closest('.scms-var-img-picker');
@@ -404,6 +414,7 @@ function onVariantImagePicked(input) {
     if (clearFlag) clearFlag.value = '0';
     if (clearBtn) clearBtn.style.display = 'inline-flex';
     if (lblText) lblText.textContent = 'Cambiar';
+    scmsNotifyFormDirty(box);
 }
 
 function clearVariantImage(btn) {
@@ -422,6 +433,7 @@ function clearVariantImage(btn) {
     }
     btn.style.display = 'none';
     if (lblText) lblText.textContent = 'Subir';
+    scmsNotifyFormDirty(box);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -430,7 +442,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 </script>
-<script src="<?= $baseUrl ?>/assets/js/shopcms-guard.js?v=20261128b"></script>
+<script src="<?= $baseUrl ?>/assets/js/shopcms-guard.js?v=20261129a"></script>
 </body>
 </html>
 

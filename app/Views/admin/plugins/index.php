@@ -60,6 +60,7 @@
     <div class="card-header"><h2 class="card-title">Instalar Nuevo Plugin desde Archivo .ZIP</h2></div>
     <div class="card-body">
         <form method="POST" action="<?= $baseUrl ?>/admin/plugins/upload" enctype="multipart/form-data" style="display: flex; gap: 16px; align-items: flex-end;">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
             <div class="form-group" style="flex: 1; margin-bottom: 0;">
                 <label for="plugin_zip">Selecciona un archivo comprimido (.zip) con <code>plugin.json</code></label>
                 <input type="file" id="plugin_zip" name="plugin_zip" class="form-control" accept=".zip" required>

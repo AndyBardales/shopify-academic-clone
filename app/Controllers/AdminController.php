@@ -15,12 +15,48 @@ use Exception;
 
 class AdminController {
     public function __construct() {
-        // Verificar autenticación salvo en rutas de login
-        $route = $_GET['route'] ?? '';
+        // Verificar autenticación salvo en rutas de login (normalizando barras iniciales/finales)
+        $route = trim((string)($_GET['route'] ?? ''), '/');
         if ($route !== 'admin/login' && !Auth::isAdmin()) {
             Security::auditLog('admin_access_denied', ['target_route' => (string)$route]);
             header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/login');
             exit;
+        }
+    }
+
+    private function generateUniqueSlug(string $table, string $rawSlug, string $fallbackName, ?int $excludeId = null): string {
+        $base = trim($rawSlug !== '' ? $rawSlug : $fallbackName);
+        $base = strtolower($base);
+        $base = preg_replace('/[^a-z0-9_-]+/', '-', $base);
+        $base = trim((string)$base, '-_');
+        if ($base === '') {
+            $base = 'item-' . substr(bin2hex(random_bytes(3)), 0, 6);
+        }
+        $base = substr($base, 0, 180);
+
+        $candidate = $base;
+        $suffix = 2;
+        while (true) {
+            if ($excludeId !== null && $excludeId > 0) {
+                $exists = Database::fetch(
+                    "SELECT id FROM " . Database::table($table) . " WHERE slug = ? AND id != ? LIMIT 1",
+                    [$candidate, $excludeId]
+                );
+            } else {
+                $exists = Database::fetch(
+                    "SELECT id FROM " . Database::table($table) . " WHERE slug = ? LIMIT 1",
+                    [$candidate]
+                );
+            }
+            if (!$exists) {
+                return $candidate;
+            }
+            $candidate = $base . '-' . $suffix;
+            $suffix++;
+            if ($suffix > 50) {
+                $candidate = $base . '-' . substr(bin2hex(random_bytes(3)), 0, 6);
+                return $candidate;
+            }
         }
     }
 
@@ -42,8 +78,9 @@ class AdminController {
             exit;
         }
         $error = $_SESSION['flash_error'] ?? null;
+        $success = $_SESSION['flash_success'] ?? null;
         $lockoutSeconds = (int)($_SESSION['admin_lockout_seconds'] ?? 0);
-        unset($_SESSION['flash_error'], $_SESSION['admin_lockout_seconds']);
+        unset($_SESSION['flash_error'], $_SESSION['flash_success'], $_SESSION['admin_lockout_seconds']);
 
         if ($lockoutSeconds <= 0) {
             $lastEmail = (string)($_SESSION['admin_last_attempt_email'] ?? '');
@@ -168,13 +205,13 @@ class AdminController {
             $stMeta = OrderWorkflow::getStatusMeta((string)$ord['status']);
             $payMeta = OrderWorkflow::getPaymentMeta((string)$ord['payment_status']);
             fputcsv($out, [
-                $ord['order_number'],
-                $ord['created_at'],
-                $ord['customer_name'],
-                $ord['customer_email'],
-                OrderWorkflow::paymentMethodLabel((string)$ord['payment_method']),
-                $payMeta['label'],
-                $stMeta['short'],
+                Security::sanitizeCsvCell($ord['order_number']),
+                Security::sanitizeCsvCell($ord['created_at']),
+                Security::sanitizeCsvCell($ord['customer_name']),
+                Security::sanitizeCsvCell($ord['customer_email']),
+                Security::sanitizeCsvCell(OrderWorkflow::paymentMethodLabel((string)$ord['payment_method'])),
+                Security::sanitizeCsvCell($payMeta['label']),
+                Security::sanitizeCsvCell($stMeta['short']),
                 number_format((float)$ord['subtotal'], 2, '.', ''),
                 number_format((float)$ord['discount_amount'], 2, '.', ''),
                 number_format((float)($ord['shipping_amount'] ?? 0), 2, '.', ''),
@@ -335,14 +372,35 @@ class AdminController {
             if ($ord > $maxOrder) $maxOrder = $ord;
         }
 
+        $sanitizeImageRef = static function (string $raw): ?string {
+            $u = trim(str_replace('\\', '/', $raw));
+            if ($u === '' || preg_match('/[\x00-\x1F\x7F]/', $u)) {
+                return null;
+            }
+            if (preg_match('#^https?://#i', $u)) {
+                return filter_var($u, FILTER_VALIDATE_URL) ? $u : null;
+            }
+            if (preg_match('#^[a-z][a-z0-9+\-.]*:#i', $u)) {
+                return null;
+            }
+            if (preg_match('#(^|/)\.\.(/|$)#', $u) || str_contains($u, '..')) {
+                return null;
+            }
+            $u = ltrim($u, '/');
+            if ($u === '') {
+                return null;
+            }
+            return $u;
+        };
+
         $candidates = [];
         foreach ($uploadedPaths as $p) {
-            $p = trim((string)$p);
-            if ($p !== '') $candidates[] = $p;
+            $clean = $sanitizeImageRef((string)$p);
+            if ($clean !== null) $candidates[] = $clean;
         }
         foreach ($urlInputs as $u) {
-            $u = trim((string)$u);
-            if ($u !== '') $candidates[] = $u;
+            $clean = $sanitizeImageRef((string)$u);
+            if ($clean !== null) $candidates[] = $clean;
         }
 
         foreach ($candidates as $path) {
@@ -445,9 +503,10 @@ class AdminController {
             $params
         );
 
+        $uploadsProductsReal = realpath(dirname(__DIR__, 2) . '/uploads/products');
         foreach ($rows as $row) {
-            $img = trim((string)($row['image_url'] ?? ''));
-            if ($img !== '' && str_starts_with($img, 'uploads/products/')) {
+            $img = trim(str_replace('\\', '/', (string)($row['image_url'] ?? '')));
+            if ($img !== '' && str_starts_with($img, 'uploads/products/') && !str_contains($img, '..') && $uploadsProductsReal !== false) {
                 $usedElsewhere = Database::fetch(
                     "SELECT 1 FROM " . Database::table('products') . " WHERE featured_image = ? LIMIT 1",
                     [$img]
@@ -460,7 +519,10 @@ class AdminController {
                 );
                 if (!$usedElsewhere) {
                     $abs = dirname(__DIR__, 2) . '/' . $img;
-                    if (is_file($abs)) @unlink($abs);
+                    $absReal = realpath($abs);
+                    if ($absReal !== false && str_starts_with($absReal, $uploadsProductsReal . DIRECTORY_SEPARATOR) && is_file($absReal)) {
+                        @unlink($absReal);
+                    }
                 }
             }
         }
@@ -490,10 +552,12 @@ class AdminController {
     public function productStore(): void {
         StorefrontExperience::ensureVariantRichColumns();
         $name = trim($_POST['name'] ?? '');
-        $slug = trim($_POST['slug'] ?? '');
-        if (empty($slug)) {
-            $slug = preg_replace('/[^a-z0-9_-]/', '-', strtolower($name));
+        if ($name === '') {
+            $_SESSION['flash_error'] = 'El nombre del producto es obligatorio.';
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/products/create');
+            exit;
         }
+        $slug = $this->generateUniqueSlug('products', trim($_POST['slug'] ?? ''), $name);
         $price = max(0, (float)($_POST['price'] ?? 0));
         $comparePrice = !empty($_POST['compare_price']) ? max(0, (float)$_POST['compare_price']) : null;
         $costPrice = !empty($_POST['cost_price']) ? max(0, (float)$_POST['cost_price']) : null;
@@ -619,28 +683,34 @@ class AdminController {
             }
         }
 
-        $productId = Database::insert('products', [
-            'name' => $name,
-            'slug' => $slug,
-            'short_description' => $shortDescription,
-            'description' => $description,
-            'specs' => $specs !== '' ? $specs : null,
-            'price' => $price,
-            'compare_price' => $comparePrice,
-            'cost_price' => $costPrice,
-            'sku' => $sku,
-            'barcode' => $barcode,
-            'track_quantity' => 1,
-            'quantity' => $quantity,
-            'low_stock_threshold' => $lowThreshold,
-            'is_active' => $isActive,
-            'has_variants' => $hasVariants,
-            'option1_name' => $option1Name,
-            'option2_name' => $option2Name,
-            'option3_name' => $option3Name,
-            'category_id' => $categoryId,
-            'featured_image' => $featuredImage
-        ]);
+        try {
+            $productId = Database::insert('products', [
+                'name' => $name,
+                'slug' => $slug,
+                'short_description' => $shortDescription,
+                'description' => $description,
+                'specs' => $specs !== '' ? $specs : null,
+                'price' => $price,
+                'compare_price' => $comparePrice,
+                'cost_price' => $costPrice,
+                'sku' => $sku,
+                'barcode' => $barcode,
+                'track_quantity' => 1,
+                'quantity' => $quantity,
+                'low_stock_threshold' => $lowThreshold,
+                'is_active' => $isActive,
+                'has_variants' => $hasVariants,
+                'option1_name' => $option1Name,
+                'option2_name' => $option2Name,
+                'option3_name' => $option3Name,
+                'category_id' => $categoryId,
+                'featured_image' => $featuredImage
+            ]);
+        } catch (\PDOException $e) {
+            $_SESSION['flash_error'] = "No se pudo guardar el producto (verifica que el slug '{$slug}' o los datos no estén duplicados).";
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/products/create');
+            exit;
+        }
 
         // Insertar variantes validadas y registrar stock inicial en Kardex
         if (!empty($validVariants)) {
@@ -724,10 +794,12 @@ class AdminController {
         }
 
         $name = trim($_POST['name'] ?? '');
-        $slug = trim($_POST['slug'] ?? '');
-        if (empty($slug)) {
-            $slug = preg_replace('/[^a-z0-9_-]/', '-', strtolower($name));
+        if ($name === '') {
+            $_SESSION['flash_error'] = 'El nombre del producto es obligatorio.';
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/products/edit/' . $productId);
+            exit;
         }
+        $slug = $this->generateUniqueSlug('products', trim($_POST['slug'] ?? ''), $name, $productId);
         $price = max(0, (float)($_POST['price'] ?? 0));
         $comparePrice = !empty($_POST['compare_price']) ? max(0, (float)$_POST['compare_price']) : null;
         $costPrice = !empty($_POST['cost_price']) ? max(0, (float)$_POST['cost_price']) : null;
@@ -863,13 +935,21 @@ class AdminController {
                 ];
 
                 if ($vId > 0) {
-                    $oldVarRow = Database::fetch("SELECT quantity FROM " . Database::table('product_variants') . " WHERE id = ?", [$vId]);
+                    $oldVarRow = Database::fetch(
+                        "SELECT id, quantity FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ?",
+                        [$vId, $productId]
+                    );
+                    if (!$oldVarRow) {
+                        continue;
+                    }
                     $oldVarQty = (int)($oldVarRow['quantity'] ?? 0);
                     Database::update('product_variants', $variantRecord, "id = :id AND product_id = :product_id", [
                         'id' => $vId,
                         'product_id' => $productId
                     ]);
-                    InventoryManager::logMovement($productId, $vId, $oldVarQty, (int)$vQty, 'catalog_sync', 'Catálogo', 'Ajuste desde ficha de producto');
+                    if ($oldVarQty !== (int)$vQty) {
+                        InventoryManager::logMovement($productId, $vId, $oldVarQty, (int)$vQty, 'catalog_sync', 'Catálogo', 'Ajuste desde ficha de producto');
+                    }
                     $savedVariantIds[] = $vId;
                 } else {
                     $newVid = Database::insert('product_variants', array_merge(['product_id' => $productId], $variantRecord));
@@ -919,27 +999,33 @@ class AdminController {
             InventoryManager::logMovement($productId, null, (int)$product['quantity'], (int)$quantity, 'catalog_sync', 'Catálogo', 'Ajuste desde ficha de producto');
         }
 
-        Database::update('products', [
-            'name' => $name,
-            'slug' => $slug,
-            'short_description' => $shortDescription,
-            'description' => $description,
-            'specs' => $specs !== '' ? $specs : null,
-            'price' => $price,
-            'compare_price' => $comparePrice,
-            'cost_price' => $costPrice,
-            'sku' => $sku,
-            'barcode' => $barcode,
-            'quantity' => $quantity,
-            'low_stock_threshold' => $lowThreshold,
-            'is_active' => $isActive,
-            'has_variants' => $hasVariants,
-            'option1_name' => $option1Name,
-            'option2_name' => $option2Name,
-            'option3_name' => $option3Name,
-            'category_id' => $categoryId,
-            'featured_image' => $featuredImage
-        ], "id = :id", ['id' => $productId]);
+        try {
+            Database::update('products', [
+                'name' => $name,
+                'slug' => $slug,
+                'short_description' => $shortDescription,
+                'description' => $description,
+                'specs' => $specs !== '' ? $specs : null,
+                'price' => $price,
+                'compare_price' => $comparePrice,
+                'cost_price' => $costPrice,
+                'sku' => $sku,
+                'barcode' => $barcode,
+                'quantity' => $quantity,
+                'low_stock_threshold' => $lowThreshold,
+                'is_active' => $isActive,
+                'has_variants' => $hasVariants,
+                'option1_name' => $option1Name,
+                'option2_name' => $option2Name,
+                'option3_name' => $option3Name,
+                'category_id' => $categoryId,
+                'featured_image' => $featuredImage
+            ], "id = :id", ['id' => $productId]);
+        } catch (\PDOException $e) {
+            $_SESSION['flash_error'] = "No se pudo actualizar el producto (verifica que el slug '{$slug}' no esté duplicado).";
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/products/edit/' . $productId);
+            exit;
+        }
 
         $finalProd = Database::fetch("SELECT quantity FROM " . Database::table('products') . " WHERE id = ?", [$productId]);
         $newTotalQty = (int)($finalProd['quantity'] ?? $quantity);
@@ -963,8 +1049,8 @@ class AdminController {
             $newStatus = $product['is_active'] ? 0 : 1;
             Database::update('products', ['is_active' => $newStatus], "id = :id", ['id' => (int)$id]);
             $_SESSION['flash_success'] = $newStatus 
-                ? 'Producto "' . htmlspecialchars($product['name']) . '" activado y visible en la tienda.' 
-                : 'Producto "' . htmlspecialchars($product['name']) . '" deshabilitado y oculto del catálogo (borrado lógico aplicado).';
+                ? 'Producto "' . $product['name'] . '" activado y visible en la tienda.' 
+                : 'Producto "' . $product['name'] . '" deshabilitado y oculto del catálogo (borrado lógico aplicado).';
         }
         header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/products');
         exit;
@@ -1026,30 +1112,29 @@ class AdminController {
 
     public function categoryStore(): void {
         $name = trim($_POST['name'] ?? '');
-        $slug = trim($_POST['slug'] ?? '');
-        if (empty($slug)) {
-            $slug = preg_replace('/[^a-z0-9_-]/', '-', strtolower($name));
+        if ($name === '') {
+            $_SESSION['flash_error'] = 'El nombre de la categoría es obligatorio.';
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/categories');
+            exit;
         }
+        $slug = $this->generateUniqueSlug('categories', trim($_POST['slug'] ?? ''), $name);
         $description = trim($_POST['description'] ?? '');
         $parentId = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
         $imageUrl = trim($_POST['image_url'] ?? '');
 
-        // Validar unicidad de slug
-        $existing = Database::fetch("SELECT id FROM " . Database::table('categories') . " WHERE slug = ?", [$slug]);
-        if ($existing) {
-            $slug .= '-' . substr(uniqid(), -4);
+        try {
+            Database::insert('categories', [
+                'name' => $name,
+                'slug' => $slug,
+                'description' => $description,
+                'parent_id' => $parentId,
+                'image_url' => $imageUrl,
+                'is_active' => 1
+            ]);
+            $_SESSION['flash_success'] = "Categoría '{$name}' creada correctamente.";
+        } catch (\PDOException $e) {
+            $_SESSION['flash_error'] = "No se pudo crear la categoría porque el slug '{$slug}' ya está en uso.";
         }
-
-        Database::insert('categories', [
-            'name' => $name,
-            'slug' => $slug,
-            'description' => $description,
-            'parent_id' => $parentId,
-            'image_url' => $imageUrl,
-            'is_active' => 1
-        ]);
-
-        $_SESSION['flash_success'] = "Categoría '{$name}' creada correctamente.";
         header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/categories');
         exit;
     }
@@ -1064,10 +1149,12 @@ class AdminController {
         }
 
         $name = trim($_POST['name'] ?? '');
-        $slug = trim($_POST['slug'] ?? '');
-        if (empty($slug)) {
-            $slug = preg_replace('/[^a-z0-9_-]/', '-', strtolower($name));
+        if ($name === '') {
+            $_SESSION['flash_error'] = 'El nombre de la categoría es obligatorio.';
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/categories');
+            exit;
         }
+        $slug = $this->generateUniqueSlug('categories', trim($_POST['slug'] ?? ''), $name, $catId);
         $description = trim($_POST['description'] ?? '');
         $parentId = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
         $imageUrl = trim($_POST['image_url'] ?? '');
@@ -1076,15 +1163,18 @@ class AdminController {
             $parentId = null;
         }
 
-        Database::update('categories', [
-            'name' => $name,
-            'slug' => $slug,
-            'description' => $description,
-            'parent_id' => $parentId,
-            'image_url' => $imageUrl
-        ], "id = :id", ['id' => $catId]);
-
-        $_SESSION['flash_success'] = "Categoría '{$name}' actualizada correctamente.";
+        try {
+            Database::update('categories', [
+                'name' => $name,
+                'slug' => $slug,
+                'description' => $description,
+                'parent_id' => $parentId,
+                'image_url' => $imageUrl
+            ], "id = :id", ['id' => $catId]);
+            $_SESSION['flash_success'] = "Categoría '{$name}' actualizada correctamente.";
+        } catch (\PDOException $e) {
+            $_SESSION['flash_error'] = "No se pudo actualizar la categoría porque el slug '{$slug}' ya está en uso.";
+        }
         header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/categories');
         exit;
     }
@@ -1515,7 +1605,7 @@ class AdminController {
         $discountStats = Database::fetch("
             SELECT COALESCE(SUM(discount_amount), 0) as total_discounted, COUNT(*) as orders_with_coupon
             FROM " . Database::table('orders') . "
-            WHERE discount_amount > 0 AND status != 'cancelled'
+            WHERE discount_amount > 0 AND status NOT IN ('cancelled', 'returned')
         ");
 
         $this->render('coupons/index', [
@@ -2069,17 +2159,25 @@ class AdminController {
     public function pluginToggle(string $slug): void {
         $plugin = Database::fetch("SELECT is_active FROM " . Database::table('plugins') . " WHERE slug = ?", [$slug]);
         if ($plugin) {
-            $newStatus = $plugin['is_active'] ? 0 : 1;
-            PluginManager::toggle($slug, (bool)$newStatus);
-            $_SESSION['flash_success'] = "Estado del plugin modificado.";
+            try {
+                $newStatus = $plugin['is_active'] ? 0 : 1;
+                PluginManager::toggle($slug, (bool)$newStatus);
+                $_SESSION['flash_success'] = "Estado del plugin modificado.";
+            } catch (Exception $e) {
+                $_SESSION['flash_error'] = $e->getMessage();
+            }
         }
         header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/plugins');
         exit;
     }
 
     public function pluginDelete(string $slug): void {
-        PluginManager::delete($slug);
-        $_SESSION['flash_success'] = "Plugin eliminado correctamente.";
+        try {
+            PluginManager::delete($slug);
+            $_SESSION['flash_success'] = "Plugin eliminado correctamente.";
+        } catch (Exception $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
         header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/plugins');
         exit;
     }
@@ -2111,8 +2209,12 @@ class AdminController {
     }
 
     public function themeActivate(string $slug): void {
-        ThemeManager::setActiveTheme($slug);
-        $_SESSION['flash_success'] = "Tema '{$slug}' activado exitosamente.";
+        try {
+            ThemeManager::setActiveTheme($slug);
+            $_SESSION['flash_success'] = "Tema '{$slug}' activado exitosamente.";
+        } catch (Exception $e) {
+            $_SESSION['flash_error'] = $e->getMessage();
+        }
         header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/themes');
         exit;
     }
@@ -2433,6 +2535,15 @@ class AdminController {
                 $toSave[$key] = in_array($raw, $allowedIndustries, true) ? $raw : 'general';
             } elseif ($key === 'announcement_bg') {
                 $toSave[$key] = preg_match('/^#[0-9A-Fa-f]{6}$/', $raw) ? $raw : '#008060';
+            } elseif (in_array($key, ['social_instagram', 'social_facebook', 'social_tiktok'], true)) {
+                if ($raw === '') {
+                    $toSave[$key] = '';
+                } elseif (preg_match('#^https?://#i', $raw) && filter_var($raw, FILTER_VALIDATE_URL)) {
+                    $toSave[$key] = $raw;
+                } else {
+                    $_SESSION['flash_error'] = 'Las URLs de redes sociales deben iniciar con https:// o http://.';
+                    $toSave[$key] = '';
+                }
             } else {
                 $toSave[$key] = $raw;
             }
@@ -2464,21 +2575,21 @@ class AdminController {
     // MÓDULO DE GESTIÓN DE CLIENTES
     // ==========================================
     public function customers(): void {
-        // Auto-sincronizar clientes provenientes de pedidos o reseñas para garantizar consistencia total
+        // Auto-sincronizar clientes provenientes de pedidos o reseñas (compatible con ONLY_FULL_GROUP_BY)
         try {
             Database::query("
                 INSERT IGNORE INTO " . Database::table('users') . " (name, email, password, phone, address, role, is_active, created_at)
-                SELECT o.customer_name, o.customer_email, '', o.customer_phone, o.shipping_address, 'customer', 1, o.created_at
+                SELECT MAX(o.customer_name), o.customer_email, '', MAX(o.customer_phone), MAX(o.shipping_address), 'customer', 1, MIN(o.created_at)
                 FROM " . Database::table('orders') . " o
-                WHERE o.customer_email NOT IN (SELECT email FROM " . Database::table('users') . ")
+                WHERE o.customer_email != '' AND o.customer_email NOT IN (SELECT email FROM " . Database::table('users') . ")
                 GROUP BY o.customer_email
             ");
 
             Database::query("
                 INSERT IGNORE INTO " . Database::table('users') . " (name, email, password, phone, address, role, is_active, created_at)
-                SELECT r.customer_name, r.customer_email, '', NULL, NULL, 'customer', 1, r.created_at
+                SELECT MAX(r.customer_name), r.customer_email, '', NULL, NULL, 'customer', 1, MIN(r.created_at)
                 FROM " . Database::table('reviews') . " r
-                WHERE r.customer_email NOT IN (SELECT email FROM " . Database::table('users') . ")
+                WHERE r.customer_email != '' AND r.customer_email NOT IN (SELECT email FROM " . Database::table('users') . ")
                 GROUP BY r.customer_email
             ");
 
@@ -2505,10 +2616,10 @@ class AdminController {
                 u.is_active,
                 u.created_at,
                 COUNT(o.id) as total_orders,
-                COALESCE(SUM(o.total), 0) as total_spent,
+                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled', 'returned') THEN o.total ELSE 0 END), 0) as total_spent,
                 MAX(o.created_at) as last_order_date
             FROM " . Database::table('users') . " u
-            LEFT JOIN " . Database::table('orders') . " o ON (o.customer_id = u.id OR o.customer_email = u.email)
+            LEFT JOIN " . Database::table('orders') . " o ON (o.customer_id = u.id OR (o.customer_id IS NULL AND o.customer_email = u.email))
             WHERE u.role = 'customer'
         ";
         $params = [];
@@ -2536,9 +2647,9 @@ class AdminController {
         $globalStats = Database::fetch("
             SELECT 
                 COUNT(DISTINCT o.id) as total_orders,
-                COALESCE(SUM(o.total), 0) as total_spent
+                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled', 'returned') THEN o.total ELSE 0 END), 0) as total_spent
             FROM " . Database::table('orders') . " o
-            INNER JOIN " . Database::table('users') . " u ON (o.customer_id = u.id OR o.customer_email = u.email)
+            INNER JOIN " . Database::table('users') . " u ON (o.customer_id = u.id OR (o.customer_id IS NULL AND o.customer_email = u.email))
             WHERE u.role = 'customer'
         ");
 
@@ -2604,7 +2715,7 @@ class AdminController {
         // Historial de pedidos
         $orders = Database::fetchAll("
             SELECT * FROM " . Database::table('orders') . "
-            WHERE customer_id = ? OR customer_email = ?
+            WHERE customer_id = ? OR (customer_id IS NULL AND customer_email = ?)
             ORDER BY id DESC
         ", [$customer['id'], $customer['email']]);
 
@@ -2613,11 +2724,16 @@ class AdminController {
             SELECT r.*, p.name as product_name, p.slug as product_slug
             FROM " . Database::table('reviews') . " r
             INNER JOIN " . Database::table('products') . " p ON r.product_id = p.id
-            WHERE r.customer_email = ?
+            WHERE r.customer_id = ? OR (r.customer_id IS NULL AND r.customer_email = ?)
             ORDER BY r.id DESC
-        ", [$customer['email']]);
+        ", [$customer['id'], $customer['email']]);
 
-        $totalSpent = array_sum(array_column($orders, 'total'));
+        $totalSpent = 0.0;
+        foreach ($orders as $ordRow) {
+            if (!in_array((string)($ordRow['status'] ?? ''), ['cancelled', 'returned'], true)) {
+                $totalSpent += (float)($ordRow['total'] ?? 0);
+            }
+        }
         $currency = Database::fetch("SELECT setting_value FROM " . Database::table('settings') . " WHERE setting_key = 'store_currency_symbol'")['setting_value'] ?? '$';
 
         $this->render('customers/view', [
@@ -2826,11 +2942,11 @@ class AdminController {
         fputcsv($out, ['ID', 'Email', 'Origen', 'Estado', 'Fecha Registro']);
         foreach ($subscribers as $s) {
             fputcsv($out, [
-                $s['id'],
-                $s['email'],
-                $s['source'] ?? 'footer',
-                $s['status'] ?? 'active',
-                $s['created_at'] ?? '',
+                Security::sanitizeCsvCell($s['id']),
+                Security::sanitizeCsvCell($s['email']),
+                Security::sanitizeCsvCell($s['source'] ?? 'footer'),
+                Security::sanitizeCsvCell($s['status'] ?? 'active'),
+                Security::sanitizeCsvCell($s['created_at'] ?? ''),
             ]);
         }
         fclose($out);

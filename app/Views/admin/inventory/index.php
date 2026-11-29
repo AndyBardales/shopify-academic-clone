@@ -204,6 +204,7 @@ $buildInvUrl = function(array $overrides = []) use ($baseUrl, $alertFilter, $cat
 
         <!-- FORMULARIO UNIFICADO DE INVENTARIO (INTEGRADO CON BARRA CONTEXTUAL SUPERIOR) -->
         <form id="inventory-batch-form" method="POST" action="<?= $baseUrl ?>/admin/inventory/update">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
             <!-- BARRA DE MOTIVO PARA EL KARDEX -->
             <div style="background: #F6FBF9; border-bottom: 1px solid #E5E7EB; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
                 <div style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #065F46; font-weight: 600;">
@@ -256,7 +257,7 @@ $buildInvUrl = function(array $overrides = []) use ($baseUrl, $alertFilter, $cat
                                         <div style="display: flex; align-items: center; gap: 10px;">
                                             <div style="width: 38px; height: 38px; border-radius: 6px; background: #F3F4F6; border: 1px solid #E5E7EB; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                                                 <?php if (!empty($p['featured_image'])): ?>
-                                                    <img src="<?= $baseUrl ?>/<?= htmlspecialchars($p['featured_image']) ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
+                                                    <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$p['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
                                                 <?php else: ?>
                                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"></rect></svg>
                                                 <?php endif; ?>

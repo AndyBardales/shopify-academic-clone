@@ -9,6 +9,7 @@ use ShopCMS\Core\Database;
 use ShopCMS\Core\PluginManager;
 use ShopCMS\Core\Settings;
 use ShopCMS\Core\ThemeCustomizer;
+use ShopCMS\Core\ThemeManager;
 
 if (!function_exists('scms_comparator_customer_items')) {
     function scms_comparator_customer_items(int $customerId): array {
@@ -42,7 +43,7 @@ if (!function_exists('scms_comparator_customer_items')) {
                     'sku' => $r['sku'] ?: 'N/A',
                     'stock' => (int)$r['quantity'],
                     'short_desc' => $r['short_description'] ?? '',
-                    'image' => !empty($r['featured_image']) ? ($baseUrl . '/' . ltrim($r['featured_image'], '/')) : '',
+                    'image' => !empty($r['featured_image']) ? ThemeManager::resolveImageUrl((string)$r['featured_image'], $baseUrl) : '',
                     'url' => $baseUrl . '/product/' . $r['slug'],
                 ];
             }
@@ -87,16 +88,24 @@ PluginManager::addAction('theme_footer', function () {
     $baseUrl = defined('APP_URL') ? APP_URL : '';
     $customerId = Auth::customerId();
 
+    $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     if ($customerId <= 0) {
         // Usuario no autenticado: limpiar restos heredados, no mostrar barra/badge de comparación y pedir login al click
         echo '
         <script>
         (function() {
             try { localStorage.removeItem("shopcms_comparator"); } catch (e) {}
-            var BASE = ' . json_encode($baseUrl) . ';
+            var BASE = ' . json_encode($baseUrl, $jsonFlags) . ';
             window.addToComparator = function() {
-                var target = window.location.pathname;
-                if (BASE && target.indexOf(BASE) === 0) target = target.slice(BASE.length) || "/";
+                var target = window.location.pathname || "/";
+                try {
+                    var basePath = new URL(BASE || "/", window.location.origin).pathname.replace(/\/+$/, "");
+                    if (basePath && basePath !== "/" && (target === basePath || target.indexOf(basePath + "/") === 0)) {
+                        target = target.slice(basePath.length) || "/";
+                    }
+                } catch (e) {}
+                if (window.location.search) target += window.location.search;
+                if (target.charAt(0) !== "/") target = "/" + target;
                 window.location.href = BASE + "/login?auth_msg=comparator&redirect=" + encodeURIComponent(target);
             };
         })();
@@ -137,8 +146,8 @@ PluginManager::addAction('theme_footer', function () {
     (function() {
         try { localStorage.removeItem("shopcms_comparator"); } catch (e) {}
 
-        var BASE = ' . json_encode($baseUrl) . ';
-        var compItems = ' . json_encode($initialItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ';
+        var BASE = ' . json_encode($baseUrl, $jsonFlags) . ';
+        var compItems = ' . json_encode($initialItems, $jsonFlags) . ';
 
         function esc(s) {
             return String(s || "").replace(/[&<>"\x27]/g, function(m) {

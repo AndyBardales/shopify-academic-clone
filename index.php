@@ -3,6 +3,38 @@
  * ShopCMS - Punto de Entrada Principal
  */
 
+// Detectar URL base real de la instalación (funciona desde /, subcarpeta personalizada o /admin/)
+$scmsDetectBaseUrl = static function (): array {
+    $protocol = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ? 'https://' : 'http://';
+    $rawHost = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $host = preg_match('/^[a-zA-Z0-9.\-:]+$/', $rawHost) ? $rawHost : 'localhost';
+
+    $docRoot = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? ''));
+    $appRoot = realpath(__DIR__);
+    $webPath = '';
+    if ($docRoot !== false && $appRoot !== false) {
+        $docNorm = rtrim(str_replace('\\', '/', $docRoot), '/');
+        $appNorm = rtrim(str_replace('\\', '/', $appRoot), '/');
+        if (stripos($appNorm, $docNorm) === 0) {
+            $webPath = '/' . ltrim(substr($appNorm, strlen($docNorm)), '/');
+        }
+    }
+    if ($webPath === '') {
+        $scriptDir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? ''))), '/');
+        if (str_ends_with($scriptDir, '/admin')) {
+            $scriptDir = substr($scriptDir, 0, -6);
+        }
+        $webPath = ($scriptDir === '/' || $scriptDir === '.') ? '' : $scriptDir;
+    }
+    $webPath = rtrim($webPath, '/');
+    return [
+        'path' => $webPath,
+        'url'  => rtrim($protocol . $host . $webPath, '/'),
+    ];
+};
+$scmsDetected = $scmsDetectBaseUrl();
+$scmsInstallBase = ($scmsDetected['path'] !== '' ? $scmsDetected['path'] : '') . '/install/';
+
 // 1. Verificar si el sistema ya fue instalado o tiene configuración
 if (!file_exists(__DIR__ . '/config.php')) {
     // Si estamos en entorno local XAMPP estándar y existe la BD shopcms_db, autogenerar config.php
@@ -12,11 +44,12 @@ if (!file_exists(__DIR__ . '/config.php')) {
         $hasDb = $testPdo->query("SHOW DATABASES LIKE 'shopcms_db'")->fetch();
         if ($hasDb) {
             $genKey = bin2hex(random_bytes(16));
+            $detectedAppUrl = $scmsDetected['url'];
             $defaultConfig = "<?php\n"
                 . "/**\n * ShopCMS Configuration File\n * Configuración local generada automáticamente\n */\n\n"
                 . "define('SHOPCMS_INSTALLED', true);\n"
-                . "define('APP_KEY', '{$genKey}');\n"
-                . "define('APP_URL', 'http://localhost/shopcms');\n\n"
+                . "define('APP_KEY', " . var_export($genKey, true) . ");\n"
+                . "define('APP_URL', " . var_export($detectedAppUrl, true) . ");\n\n"
                 . "// Credenciales de la Base de Datos Local XAMPP\n"
                 . "define('DB_HOST', 'localhost');\n"
                 . "define('DB_PORT', '3306');\n"
@@ -35,7 +68,7 @@ if (!file_exists(__DIR__ . '/config.php')) {
     }
 
     if (!$canAutoConfig) {
-        header('Location: install/');
+        header('Location: ' . $scmsInstallBase);
         exit;
     }
 }
@@ -70,7 +103,7 @@ try {
     $checkTable = $pdo->query("SHOW TABLES LIKE '{$prefix}settings'")->fetch();
     if (!$checkTable) {
         // La base de datos existe pero está vacía o faltan tablas
-        header('Location: install/?action=repair&reason=missing_tables');
+        header('Location: ' . $scmsInstallBase . '?action=repair&reason=missing_tables');
         exit;
     }
 } catch (\Throwable $e) {
@@ -113,7 +146,7 @@ try {
             </p>
             <div class="error-box"><?= $showDetail ? htmlspecialchars($e->getMessage()) : ('Servicio temporalmente no disponible (Ref: ' . htmlspecialchars($cid) . ').') ?></div>
             <button class="btn-primary" onclick="window.location.reload();">Reintentar Conexión</button>
-            <a href="install/?action=repair&reason=db_error" class="btn-secondary">Ir al Asistente de Reparación / Instalador</a>
+            <a href="<?= htmlspecialchars($scmsInstallBase, ENT_QUOTES, 'UTF-8') ?>?action=repair&reason=db_error" class="btn-secondary">Ir al Asistente de Reparación / Instalador</a>
         </div>
     </body>
     </html>

@@ -152,6 +152,7 @@ $prodBuiltIn = [];
 
             <!-- FORMULARIO AGREGAR AL CARRITO -->
             <form method="POST" action="<?= $baseUrl ?>/cart/add">
+                <?= \ShopCMS\Core\Security::csrfField() ?>
                 <input type="hidden" name="product_id" value="<?= $product['id'] ?>">
 
                 <!-- SELECTORES VISUALES DE VARIANTES -->

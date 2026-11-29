@@ -203,7 +203,7 @@ $steps = OrderWorkflow::trackingSteps();
                                                 <div style="display: flex; align-items: center; gap: 12px;">
                                                     <div style="width: 44px; height: 44px; border-radius: 6px; background: #F3F4F6; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                                                         <?php if (!empty($item['featured_image'])): ?>
-                                                            <img src="<?= $baseUrl ?>/<?= htmlspecialchars($item['featured_image']) ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
+                                                            <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$item['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
                                                         <?php else: ?>
                                                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.5"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
                                                         <?php endif; ?>
@@ -323,6 +323,7 @@ $steps = OrderWorkflow::trackingSteps();
                                             <?php \ShopCMS\Core\PluginManager::doAction('account_order_actions', $ord); ?>
                                             <?php if (in_array($stKey, ['pending', 'processing'], true)): ?>
                                                 <form method="POST" action="<?= $baseUrl ?>/account/order-action/<?= (int)$ord['id'] ?>" style="display: inline;">
+                                                    <?= \ShopCMS\Core\Security::csrfField() ?>
                                                     <input type="hidden" name="action" value="cancel">
                                                     <input type="hidden" name="reason" value="Cancelado por el comprador desde Mi Cuenta">
                                                     <button type="submit" onclick="return confirm('¿Deseas cancelar tu pedido <?= htmlspecialchars(addslashes($ord['order_number'])) ?>? Solo puedes hacerlo antes de que entre a empaque.');" class="btn-store btn-store-secondary" style="font-size: 12px; padding: 6px 12px; color: #991B1B; border-color: #FCA5A5;">
@@ -331,6 +332,7 @@ $steps = OrderWorkflow::trackingSteps();
                                                 </form>
                                             <?php elseif (in_array($stKey, ['shipped', 'out_for_delivery'], true)): ?>
                                                 <form method="POST" action="<?= $baseUrl ?>/account/order-action/<?= (int)$ord['id'] ?>" style="display: inline;">
+                                                    <?= \ShopCMS\Core\Security::csrfField() ?>
                                                     <input type="hidden" name="action" value="confirm_delivery">
                                                     <button type="submit" onclick="return confirm('¿Confirmas que ya recibiste tu paquete conforme?');" class="btn-store btn-store-primary" style="font-size: 12px; padding: 6px 14px;">
                                                         Confirmar que recibí el paquete
@@ -338,6 +340,7 @@ $steps = OrderWorkflow::trackingSteps();
                                                 </form>
                                             <?php elseif ($stKey === 'delivered'): ?>
                                                 <form method="POST" action="<?= $baseUrl ?>/account/order-action/<?= (int)$ord['id'] ?>" style="display: inline;">
+                                                    <?= \ShopCMS\Core\Security::csrfField() ?>
                                                     <input type="hidden" name="action" value="request_return">
                                                     <input type="hidden" name="reason" value="Devolución solicitada por el cliente desde Mi Cuenta">
                                                     <button type="submit" onclick="return confirm('¿Solicitar devolución o cambio de este pedido?');" class="btn-store btn-store-secondary" style="font-size: 12px; padding: 6px 12px;">
@@ -503,6 +506,7 @@ $steps = OrderWorkflow::trackingSteps();
 
                 <!-- FORMULARIO DE EDICIÓN -->
                 <form id="profile-edit-form" method="POST" action="<?= $baseUrl ?>/account/profile/update" style="display: none;">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
                     <div style="margin-bottom: 12px;">
                         <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px;">Nombre Completo *</label>
                         <input type="text" name="name" required value="<?= htmlspecialchars($customer['name'] ?? '') ?>" style="width: 100%; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 7px; font-size: 13.5px;">

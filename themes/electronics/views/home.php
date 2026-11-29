@@ -74,7 +74,7 @@ ob_start(); ?>
                 <div class="dense-card tech-card">
                     <div class="dense-card-image">
                         <?php if (!empty($p['featured_image'])): ?>
-                            <img src="<?= $baseUrl ?>/<?= htmlspecialchars($p['featured_image']) ?>" alt="<?= htmlspecialchars($p['name']) ?>">
+                            <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$p['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>">
                         <?php else: ?>
                             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.5">
                                 <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
@@ -90,11 +90,20 @@ ob_start(); ?>
                     <div class="dense-price">
                         <?= $currency['symbol'] ?><?= number_format($p['price'], 2) ?>
                     </div>
-                    <div class="dense-stock-tag">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                            <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
-                        <span><?= $p['quantity'] ?> disp.</span>
+                    <div class="dense-stock-tag" style="<?= (int)$p['quantity'] <= 0 ? 'color: #DC2626;' : '' ?>">
+                        <?php if ((int)$p['quantity'] <= 0): ?>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="15" y1="9" x2="9" y2="15"></line>
+                                <line x1="9" y1="9" x2="15" y2="15"></line>
+                            </svg>
+                            <span>Agotado</span>
+                        <?php else: ?>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <polyline points="20 6 9 17 4 12"></polyline>
+                            </svg>
+                            <span><?= (int)$p['quantity'] ?> disp.</span>
+                        <?php endif; ?>
                     </div>
                     <a href="<?= $baseUrl ?>/product/<?= htmlspecialchars($p['slug']) ?>" class="btn-tech" style="text-align: center;">
                         Ver Ficha

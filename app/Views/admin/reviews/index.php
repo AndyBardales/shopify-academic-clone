@@ -350,6 +350,7 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
                             <?php if (!$isHidden): ?>
                                 <?php if ($r['status'] !== 'approved'): ?>
                                     <form method="POST" action="<?= $baseUrl ?>/admin/reviews/update-status/<?= $r['id'] ?>" style="display:inline;">
+                                        <?= \ShopCMS\Core\Security::csrfField() ?>
                                         <input type="hidden" name="status" value="approved">
                                         <button type="submit" class="btn btn-secondary btn-sm" style="color: #008060; font-weight: 600;">
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -361,6 +362,7 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
                                 <?php endif; ?>
                                 <?php if ($r['status'] !== 'rejected'): ?>
                                     <form method="POST" action="<?= $baseUrl ?>/admin/reviews/update-status/<?= $r['id'] ?>" style="display:inline;">
+                                        <?= \ShopCMS\Core\Security::csrfField() ?>
                                         <input type="hidden" name="status" value="rejected">
                                         <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-error);">
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -373,7 +375,7 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
                                 <?php endif; ?>
 
                                 <button type="button"
-                                    onclick='openReplyPanel(<?= json_encode($r) ?>)'
+                                    onclick="openReplyPanel(<?= htmlspecialchars(json_encode($r, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)"
                                     class="btn btn-secondary btn-sm"
                                     style="display: inline-flex; align-items: center; gap: 5px; color: #006FAD; font-weight: 600;">
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -393,6 +395,7 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
                                 </form>
 
                                 <form method="POST" action="<?= $baseUrl ?>/admin/reviews/update-status/<?= $r['id'] ?>" style="display:inline;">
+                                    <?= \ShopCMS\Core\Security::csrfField() ?>
                                     <input type="hidden" name="status" value="hidden">
                                     <button type="submit" onclick="return confirm('¿Deshabilitar esta reseña? No se mostrará en la tienda, pero se conservará el registro (borrado lógico).');" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 5px; color: #B95000;" title="Deshabilitar reseña (borrado lógico)">
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -404,6 +407,7 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
                                 </form>
                             <?php else: ?>
                                 <form method="POST" action="<?= $baseUrl ?>/admin/reviews/update-status/<?= $r['id'] ?>" style="display:inline;">
+                                    <?= \ShopCMS\Core\Security::csrfField() ?>
                                     <input type="hidden" name="status" value="approved">
                                     <button type="submit" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 5px; color: #008060; border-color: #008060;" title="Reactivar y publicar reseña">
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -504,6 +508,7 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
                 </div>
 
                 <form id="review-reply-form" method="POST" action="">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
                     <div class="form-group">
                         <label for="admin_reply_input">Tu respuesta oficial</label>
                         <textarea id="admin_reply_input" name="admin_reply" rows="4" class="form-control" placeholder="Escribe una respuesta amable que verán todos los visitantes..."></textarea>

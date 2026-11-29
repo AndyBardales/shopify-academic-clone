@@ -57,6 +57,35 @@ class PluginManager {
     }
 
     /**
+     * Valida que un slug de plugin sea seguro y no contenga secuencias de traversal
+     */
+    public static function isValidSlug(string $slug): bool {
+        return (bool)preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/i', $slug);
+    }
+
+    /**
+     * Resuelve el directorio de un plugin verificando contención estricta dentro de /plugins
+     */
+    private static function resolveContainedPluginDir(string $slug): ?string {
+        if (!self::isValidSlug($slug)) {
+            return null;
+        }
+        $baseReal = realpath(dirname(__DIR__, 2) . '/plugins');
+        if ($baseReal === false) {
+            return null;
+        }
+        $candidate = $baseReal . DIRECTORY_SEPARATOR . $slug;
+        $resolved = realpath($candidate);
+        if ($resolved === false || !is_dir($resolved)) {
+            return null;
+        }
+        if (!str_starts_with($resolved, $baseReal . DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+        return $resolved;
+    }
+
+    /**
      * Retorna todos los plugins registrados, auto-descubriendo plugins en disco
      */
     public static function all(): array {
@@ -64,6 +93,7 @@ class PluginManager {
         if (is_dir($pluginsDir)) {
             $folders = array_diff(scandir($pluginsDir), ['.', '..']);
             foreach ($folders as $folder) {
+                if (!self::isValidSlug($folder)) continue;
                 $pluginPath = $pluginsDir . '/' . $folder;
                 if (!is_dir($pluginPath)) continue;
 
@@ -71,7 +101,11 @@ class PluginManager {
                 if (file_exists($metaFile)) {
                     $json = @json_decode(file_get_contents($metaFile), true);
                     if ($json && !empty($json['name'])) {
-                        $slug = $json['slug'] ?? $folder;
+                        $rawSlug = (string)($json['slug'] ?? $folder);
+                        $slug = self::isValidSlug($rawSlug) ? $rawSlug : $folder;
+                        if ($slug !== $folder && !is_dir($pluginsDir . '/' . $slug)) {
+                            $slug = $folder;
+                        }
                         try {
                             $existing = Database::fetch("SELECT id FROM " . Database::table('plugins') . " WHERE slug = ?", [$slug]);
                             if (!$existing) {
@@ -112,14 +146,18 @@ class PluginManager {
     public static function loadActivePlugins(): void {
         try {
             $plugins = Database::fetchAll("SELECT * FROM " . Database::table('plugins') . " WHERE is_active = 1");
-            $pluginsDir = dirname(__DIR__, 2) . '/plugins';
 
             foreach ($plugins as $plugin) {
-                $slug = $plugin['slug'];
-                $mainFile = $pluginsDir . '/' . $slug . '/plugin.php';
+                $slug = (string)($plugin['slug'] ?? '');
+                $pluginDir = self::resolveContainedPluginDir($slug);
+                if ($pluginDir === null) {
+                    continue;
+                }
+                $mainFile = $pluginDir . DIRECTORY_SEPARATOR . 'plugin.php';
+                $mainReal = realpath($mainFile);
 
-                if (file_exists($mainFile)) {
-                    require_once $mainFile;
+                if ($mainReal !== false && str_starts_with($mainReal, $pluginDir . DIRECTORY_SEPARATOR) && is_file($mainReal)) {
+                    require_once $mainReal;
                     self::$loadedPlugins[$slug] = $plugin;
                 }
             }
@@ -160,20 +198,24 @@ class PluginManager {
             throw new Exception("No se pudo abrir ni procesar el archivo ZIP.");
         }
 
-        // Buscar plugin.json dentro del archivo zip
+        // Buscar plugin.json dentro del archivo zip (ignorando metadatos macOS)
         $pluginJsonIndex = -1;
+        $originalRootFolder = '';
         $pluginSlug = '';
-
         $hasSubfolder = false;
+
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $stat = $zip->statIndex($i);
-            $entryName = $stat['name'];
+            $entryName = str_replace('\\', '/', (string)$stat['name']);
+            if (str_starts_with($entryName, '__MACOSX/') || basename($entryName) === '.DS_Store') {
+                continue;
+            }
 
             if (basename($entryName) === 'plugin.json') {
                 $pluginJsonIndex = $i;
-                // Si está en una subcarpeta (ej. mi-plugin/plugin.json), obtener el nombre
                 $parts = explode('/', trim($entryName, '/'));
                 if (count($parts) > 1) {
+                    $originalRootFolder = $parts[0];
                     $pluginSlug = $parts[0];
                     $hasSubfolder = true;
                 }
@@ -205,19 +247,36 @@ class PluginManager {
         }
 
         // Validación anti-Zip-Slip: comprobar todas las rutas antes de extraer
+        $safeEntries = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $entry = str_replace('\\', '/', (string)$zip->getNameIndex($i));
-            if ($entry === '' || str_contains($entry, "\0") || str_starts_with($entry, '/') || preg_match('/^[a-zA-Z]:/', $entry) || preg_match('#(^|/)\.\.(/|$)#', $entry)) {
+            if ($entry === '' || str_starts_with($entry, '__MACOSX/') || basename($entry) === '.DS_Store') {
+                continue;
+            }
+            if (str_contains($entry, "\0") || str_starts_with($entry, '/') || preg_match('/^[a-zA-Z]:/', $entry) || preg_match('#(^|/)\.\.(/|$)#', $entry)) {
                 $zip->close();
                 throw new Exception("El archivo ZIP contiene rutas no seguras y fue rechazado por seguridad.");
             }
             if ($hasSubfolder) {
-                $topSeg = explode('/', ltrim($entry, '/'))[0] ?? '';
-                if ($topSeg !== '' && $topSeg !== $pluginSlug) {
+                $trimmed = ltrim($entry, '/');
+                $parts = explode('/', $trimmed, 2);
+                $topSeg = $parts[0] ?? '';
+                if ($topSeg !== '' && strtolower($topSeg) !== strtolower($originalRootFolder)) {
                     $zip->close();
                     throw new Exception("El archivo ZIP intenta extraer archivos fuera de la carpeta del plugin '{$pluginSlug}'.");
                 }
+                $relPath = $parts[1] ?? '';
+            } else {
+                $relPath = ltrim($entry, '/');
             }
+            if ($relPath === '') {
+                continue;
+            }
+            $safeEntries[] = [
+                'index' => $i,
+                'is_dir' => str_ends_with($entry, '/'),
+                'rel' => $relPath,
+            ];
         }
 
         $pluginsBaseDir = dirname(__DIR__, 2) . '/plugins';
@@ -227,11 +286,28 @@ class PluginManager {
             mkdir($targetDir, 0755, true);
         }
 
-        // Extraer archivos validados al destino correcto
-        if ($hasSubfolder) {
-            $zip->extractTo($pluginsBaseDir);
-        } else {
-            $zip->extractTo($targetDir);
+        // Extraer cada entrada validada de forma segura dentro de $targetDir
+        foreach ($safeEntries as $item) {
+            $destPath = $targetDir . '/' . $item['rel'];
+            if ($item['is_dir']) {
+                if (!is_dir($destPath)) {
+                    mkdir($destPath, 0755, true);
+                }
+                continue;
+            }
+            $parentDir = dirname($destPath);
+            if (!is_dir($parentDir)) {
+                mkdir($parentDir, 0755, true);
+            }
+            $stream = $zip->getStream($zip->getNameIndex($item['index']));
+            if ($stream !== false) {
+                $out = fopen($destPath, 'wb');
+                if ($out !== false) {
+                    stream_copy_to_stream($stream, $out);
+                    fclose($out);
+                }
+                fclose($stream);
+            }
         }
         $zip->close();
 
@@ -267,6 +343,9 @@ class PluginManager {
      * Alternar estado (activar / desactivar)
      */
     public static function toggle(string $slug, bool $activate): bool {
+        if (!self::isValidSlug($slug)) {
+            throw new Exception("Identificador de plugin inválido.");
+        }
         $status = $activate ? 1 : 0;
         Database::update('plugins', ['is_active' => $status], "slug = :slug", ['slug' => $slug]);
         return true;
@@ -276,12 +355,16 @@ class PluginManager {
      * Eliminar plugin y sus archivos
      */
     public static function delete(string $slug): bool {
+        if (!self::isValidSlug($slug)) {
+            throw new Exception("Identificador de plugin inválido.");
+        }
+
         // Desactivar y eliminar registro de BD
         Database::delete('plugins', "slug = ?", [$slug]);
 
-        // Eliminar directorio físico
-        $dir = dirname(__DIR__, 2) . '/plugins/' . $slug;
-        if (is_dir($dir)) {
+        // Eliminar directorio físico solo si está estrictamente contenido en /plugins
+        $dir = self::resolveContainedPluginDir($slug);
+        if ($dir !== null) {
             self::deleteDirectory($dir);
         }
         return true;

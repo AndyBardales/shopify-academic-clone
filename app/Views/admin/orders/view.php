@@ -188,7 +188,7 @@ $currentStep = (int)$stMeta['step'];
                                     <div style="display: flex; align-items: center; gap: 12px;">
                                         <div style="width: 42px; height: 42px; border-radius: 6px; background: #F3F4F6; border: 1px solid #E5E7EB; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                                             <?php if (!empty($item['featured_image'])): ?>
-                                                <img src="<?= $baseUrl ?>/<?= htmlspecialchars($item['featured_image']) ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
+                                                <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$item['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
                                             <?php else: ?>
                                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"></rect></svg>
                                             <?php endif; ?>
@@ -292,6 +292,7 @@ $currentStep = (int)$stMeta['step'];
             </div>
             <div class="card-body">
                 <form id="order-logistics-form" method="POST" action="<?= $baseUrl ?>/admin/orders/update-status/<?= $order['id'] ?>">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
                     <div class="form-group">
                         <label for="status">1. Fase Logística del Pedido *</label>
                         <select id="status" name="status" class="form-control" style="font-weight: 700;" onchange="onOrderStatusChange()">
@@ -342,7 +343,7 @@ $currentStep = (int)$stMeta['step'];
                                     </a>
                                 <?php endif; ?>
                                 <?php if ($order['payment_status'] === 'unpaid'): ?>
-                                    <button type="button" class="btn btn-primary btn-sm" style="width: 100%;" onclick="document.getElementById('payment_status').value='paid'; if (document.getElementById('status').value==='pending') { document.getElementById('status').value='processing'; } document.getElementById('order-logistics-form').submit();">
+                                    <button type="button" class="btn btn-primary btn-sm" style="width: 100%;" onclick="document.getElementById('payment_status').value='paid'; if (document.getElementById('status').value==='pending') { document.getElementById('status').value='processing'; } var lf = document.getElementById('order-logistics-form'); if (lf && typeof lf.requestSubmit === 'function') { lf.requestSubmit(); } else if (lf) { lf.submit(); }">
                                         Validar Voucher y Marcar Pagado
                                     </button>
                                 <?php endif; ?>

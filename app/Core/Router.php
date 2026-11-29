@@ -20,6 +20,11 @@ class Router {
         
         // Determinar la ruta solicitada
         $route = $_GET['route'] ?? '';
+        if (str_contains($route, '\\') || str_contains($route, "\0")) {
+            http_response_code(400);
+            echo "<h1 style='font-family:sans-serif; text-align:center; margin-top:50px;'>400 - Ruta inválida</h1>";
+            return;
+        }
         $route = '/' . trim($route, '/');
         if ($route === '') $route = '/';
 
@@ -32,7 +37,9 @@ class Router {
 
         // Buscar coincidencia con parámetros (ej. /product/{slug})
         foreach (self::$routes[$method] ?? [] as $pattern => $handler) {
-            $regex = preg_replace('/\{([a-zA-Z0-9_]+)\}/', '(?P<$1>[^/]+)', $pattern);
+            $regex = preg_replace_callback('/\{([a-zA-Z0-9_]+)\}/', static function (array $m): string {
+                return '(?P<' . $m[1] . '>[^/\\\\]+)';
+            }, $pattern);
             $regex = "#^" . $regex . "$#";
 
             if (preg_match($regex, $route, $matches)) {

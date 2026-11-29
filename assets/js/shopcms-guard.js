@@ -15,8 +15,11 @@
     // 1. SANITIZACIÓN AUTOMÁTICA DE CAMPOS NUMÉRICOS
     // =========================================================================
     function isNumericInput(input) {
-        if (!input || input.nodeType !== 1) return false;
-        if (input.type === 'number') return true;
+        if (!input || input.nodeType !== 1 || input.tagName !== 'INPUT') return false;
+        const type = String(input.getAttribute('type') || input.type || 'text').toLowerCase();
+        if (type === 'number') return true;
+        // Solo permitir sanitización numérica en inputs de texto explícitos (nunca en email, password, checkbox, hidden, etc.)
+        if (type !== 'text' && type !== '') return false;
         if (input.classList && input.classList.contains('numeric-input')) return true;
 
         const name = (input.name || '').toLowerCase();
@@ -230,8 +233,11 @@
         }
     }, true);
 
-    // Escuchar el envío de formularios de datos (excluyendo logins y búsquedas)
+    // Escuchar el envío de formularios de datos en fase de burbujeo para respetar onsubmit / preventDefault()
     document.addEventListener('submit', function(e) {
+        if (e.defaultPrevented) {
+            return;
+        }
         const form = e.target;
         if (!form || form.nodeType !== 1) return;
 
@@ -285,7 +291,7 @@
             isSubmitting = true;
         }
         lockUI(customTitle, customDesc);
-    }, true);
+    }, false);
 
     // =========================================================================
     // 3. BARRA DE GUARDADO CONTEXTUAL (Solo en Panel Administrativo /admin)
@@ -711,7 +717,7 @@
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                 </button>
             </form>
-            <div class="scms-search-dropdown" aria-live="polite"></div>
+            <div id="scms-live-search-dropdown" class="scms-search-dropdown" aria-live="polite"></div>
         `;
 
         actions.insertBefore(wrap, actions.firstChild);
@@ -812,7 +818,7 @@
 
         function markLinks(root) {
             const scope = root || document;
-            const selector = '.products-grid a[href*="/product/"], .fashion-grid a[href*="/product/"], .tech-grid a[href*="/product/"], .product-card a[href*="/product/"], a.fashion-card[href*="/product/"], #scms-live-search-dropdown a[href*="/product/"]';
+            const selector = '.products-grid a[href*="/product/"], .fashion-grid a[href*="/product/"], .tech-grid a[href*="/product/"], .product-card a[href*="/product/"], a.fashion-card[href*="/product/"], #scms-live-search-dropdown a[href*="/product/"], .scms-search-dropdown a[href*="/product/"]';
             scope.querySelectorAll(selector).forEach(function(link) {
                 if (!link.closest('.scms-side-basket') && !link.closest('.breadcrumb')) {
                     link.setAttribute('target', '_blank');
@@ -974,8 +980,10 @@
                 }
                 if (json && json.ok && json.basket) {
                     renderBasket(json.basket);
-                    broadcastBasketSync();
-                    if (key && json.notice) showToast(json.notice);
+                    if (key) {
+                        broadcastBasketSync();
+                        if (json.notice) showToast(json.notice);
+                    }
                 }
             } catch (err) {
                 console.error('Error updating side basket', err);
@@ -1293,13 +1301,19 @@
 
             if (stockBadge) {
                 const mode = stockBadge.getAttribute('data-stock-mode') || 'text';
+                const stockContainer = document.getElementById('stock_status_container');
+                const stockSvg = stockContainer ? stockContainer.querySelector('svg') : null;
                 if (qty <= 0) {
                     stockBadge.textContent = mode === 'pill' ? 'AGOTADO' : 'Agotado';
                     if (mode === 'pill') {
                         stockBadge.style.background = '#FEE2E2';
                         stockBadge.style.color = '#991B1B';
                     } else {
-                        stockBadge.style.color = '#DC2626';
+                        stockBadge.style.color = '#D72C0D';
+                    }
+                    if (stockSvg) {
+                        stockSvg.setAttribute('stroke', '#D72C0D');
+                        stockSvg.innerHTML = '<circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line>';
                     }
                 } else if (qty <= threshold) {
                     stockBadge.textContent = (mode === 'pill' ? 'ÚLTIMAS ' : 'Últimas ') + qty + (mode === 'pill' ? ' UNIDADES EN STOCK' : ' unidades en stock');
@@ -1309,6 +1323,10 @@
                     } else {
                         stockBadge.style.color = '#B95000';
                     }
+                    if (stockSvg) {
+                        stockSvg.setAttribute('stroke', '#B95000');
+                        stockSvg.innerHTML = '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>';
+                    }
                 } else {
                     stockBadge.textContent = (mode === 'pill' ? 'EN STOCK (' : 'En stock (') + qty + (mode === 'pill' ? ' DISPONIBLES)' : ' disponibles)');
                     if (mode === 'pill') {
@@ -1316,6 +1334,10 @@
                         stockBadge.style.color = '#166534';
                     } else {
                         stockBadge.style.color = 'var(--color-primary, #008060)';
+                    }
+                    if (stockSvg) {
+                        stockSvg.setAttribute('stroke', '#008060');
+                        stockSvg.innerHTML = '<polyline points="20 6 9 17 4 12"></polyline>';
                     }
                 }
             }
@@ -1405,7 +1427,10 @@
     function initCheckoutDoubleSubmitGuard() {
         const selector = 'form[action$="/checkout/process"], form[action$="/login"], form[action$="/register"], form[action$="/forgot-password"], form[action$="/reset-password"]';
         document.querySelectorAll(selector).forEach(function(form) {
-            form.addEventListener('submit', function() {
+            form.addEventListener('submit', function(e) {
+                if (e && e.defaultPrevented) {
+                    return;
+                }
                 if (typeof form.checkValidity === 'function' && !form.checkValidity()) {
                     return;
                 }

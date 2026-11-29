@@ -138,6 +138,7 @@ $reviewStatusLabels = [
 
 <!-- FORMULARIO EDITABLE: DATOS DE CONTACTO + ESTADO DE CUENTA -->
 <form id="customer-edit-form" method="POST" action="<?= $baseUrl ?>/admin/customers/update/<?= $customer['id'] ?>">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
     <div class="customer-split-grid" style="margin-bottom: 20px;">
         <!-- IZQUIERDA: DATOS EDITABLES -->
         <div class="polaris-card" id="datos-cliente" style="margin-bottom: 0;">

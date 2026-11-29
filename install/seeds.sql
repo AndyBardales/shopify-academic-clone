@@ -98,9 +98,9 @@ INSERT INTO `{prefix}variant_attribute_values` (`variant_id`, `attribute_value_i
 INSERT INTO `{prefix}coupons` (`code`, `type`, `value`, `min_spend`, `usage_limit`, `usage_count`, `expires_at`, `is_active`) VALUES
 ('BIENVENIDO10', 'percent', 10.00, 20.00, 100, 0, DATE_ADD(CURRENT_DATE, INTERVAL 60 DAY), 1);
 
--- Usuario Cliente de demostración
-INSERT INTO `{prefix}users` (`id`, `name`, `email`, `password`, `phone`, `address`, `role`) VALUES
-(2, 'Carlos Mendoza', 'carlos@example.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', '+51 987 654 321', 'Av. Principal 450, Miraflores, Lima', 'customer');
+-- Usuario Cliente de demostración (sin clave pública hardcodeada por seguridad)
+INSERT INTO `{prefix}users` (`id`, `name`, `email`, `password`, `phone`, `address`, `role`, `is_active`) VALUES
+(2, 'Carlos Mendoza', 'carlos@example.com', '', '+51 987 654 321', 'Av. Principal 450, Miraflores, Lima', 'customer', 1);
 
 -- Pedido de demostración para el cliente
 INSERT INTO `{prefix}orders` (`id`, `order_number`, `customer_id`, `customer_name`, `customer_email`, `customer_phone`, `shipping_address`, `subtotal`, `discount_amount`, `shipping_amount`, `tax_amount`, `total`, `status`, `payment_method`, `payment_status`) VALUES
@@ -110,6 +110,6 @@ INSERT INTO `{prefix}orders` (`id`, `order_number`, `customer_id`, `customer_nam
 INSERT INTO `{prefix}order_items` (`id`, `order_id`, `product_id`, `variant_id`, `product_name`, `variant_title`, `sku`, `price`, `quantity`, `total`) VALUES
 (1, 1, 1, 1, 'Camiseta Oversize Premium', 'Negro / S', 'TSHIRT-BLK-S', 29.99, 1, 29.99);
 
--- Reseña de prueba (Compra verificada)
-INSERT INTO `{prefix}reviews` (`id`, `product_id`, `customer_name`, `customer_email`, `rating`, `title`, `comment`, `status`) VALUES
-(1, 1, 'Carlos Mendoza', 'carlos@example.com', 5, 'Excelente calidad de tela', 'La tela se siente súper suave y el corte oversize queda perfecto. Muy recomendado.', 'approved');
+-- Reseña de prueba (Compra verificada vinculada a pedido y cliente)
+INSERT INTO `{prefix}reviews` (`id`, `product_id`, `order_id`, `customer_id`, `customer_name`, `customer_email`, `rating`, `title`, `comment`, `status`) VALUES
+(1, 1, 1, 2, 'Carlos Mendoza', 'carlos@example.com', 5, 'Excelente calidad de tela', 'La tela se siente súper suave y el corte oversize queda perfecto. Muy recomendado.', 'approved');

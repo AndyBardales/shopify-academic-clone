@@ -46,7 +46,7 @@ $resolvedLogo = $logoUrl !== '' ? ((preg_match('#^https?://#i', $logoUrl) || str
         <div class="header-actions" style="display: flex; align-items: center; gap: 14px;">
             <?php if (\ShopCMS\Core\Auth::isCustomer()): ?>
                 <?php $currentCustomer = \ShopCMS\Core\Auth::customer(); ?>
-                <a href="<?= $baseUrl ?>/account" style="display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #0F172A; text-decoration: none;">
+                <a href="<?= $baseUrl ?>/account" style="display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--scms-header-text, #F8FAFC); text-decoration: none;">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                         <circle cx="12" cy="7" r="4"></circle>
@@ -54,7 +54,7 @@ $resolvedLogo = $logoUrl !== '' ? ((preg_match('#^https?://#i', $logoUrl) || str
                     <span><?= htmlspecialchars(explode(' ', $currentCustomer['name'])[0]) ?></span>
                 </a>
             <?php else: ?>
-                <a href="<?= $baseUrl ?>/login" style="display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #0F172A; text-decoration: none;">
+                <a href="<?= $baseUrl ?>/login" style="display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--scms-header-text, #F8FAFC); text-decoration: none;">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
                         <polyline points="10 17 15 12 10 7"></polyline>

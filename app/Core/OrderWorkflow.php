@@ -170,80 +170,135 @@ class OrderWorkflow {
      * o si un pedido cancelado se reactiva.
      */
     public static function syncInventoryForStatus(int $orderId, string $newStatus): bool {
-        $order = Database::fetch("SELECT id, order_number, status, coupon_code, stock_restored FROM " . Database::table('orders') . " WHERE id = ?", [$orderId]);
-        if (!$order) {
+        $pdo = Database::getInstance();
+        $startedTx = !$pdo->inTransaction();
+        $replenishedEvents = [];
+
+        try {
+            if ($startedTx) {
+                $pdo->beginTransaction();
+            }
+
+            $order = Database::fetch(
+                "SELECT id, order_number, status, coupon_code, stock_restored FROM " . Database::table('orders') . " WHERE id = ? FOR UPDATE",
+                [$orderId]
+            );
+            if (!$order) {
+                if ($startedTx && $pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                return false;
+            }
+
+            $isTerminalReturn = in_array($newStatus, ['cancelled', 'returned'], true);
+            $wasRestored = !empty($order['stock_restored']);
+            $ordersTable = Database::table('orders');
+            $items = Database::fetchAll("SELECT product_id, variant_id, quantity FROM " . Database::table('order_items') . " WHERE order_id = ?", [$orderId]);
+
+            if ($isTerminalReturn && !$wasRestored) {
+                $claim = Database::query("UPDATE {$ordersTable} SET stock_restored = 1 WHERE id = ? AND stock_restored = 0", [$orderId]);
+                if ($claim->rowCount() !== 1) {
+                    if ($startedTx && $pdo->inTransaction()) {
+                        $pdo->commit();
+                    }
+                    return false;
+                }
+
+                foreach ($items as $item) {
+                    $qty = max(0, (int)$item['quantity']);
+                    $prodId = (int)$item['product_id'];
+                    $varId = !empty($item['variant_id']) ? (int)$item['variant_id'] : null;
+                    if ($qty <= 0 || $prodId <= 0) continue;
+
+                    $curParent = Database::fetch("SELECT quantity, track_quantity FROM " . Database::table('products') . " WHERE id = ? FOR UPDATE", [$prodId]);
+                    if (!$curParent || empty($curParent['track_quantity'])) continue;
+
+                    if ($varId) {
+                        $prevParent = (int)($curParent['quantity'] ?? 0);
+                        $curVar = Database::fetch("SELECT quantity FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ? FOR UPDATE", [$varId, $prodId]);
+                        if (!$curVar) continue;
+                        $prev = (int)($curVar['quantity'] ?? 0);
+                        Database::query("UPDATE " . Database::table('product_variants') . " SET quantity = quantity + ? WHERE id = ?", [$qty, $varId]);
+                        $newParent = InventoryManager::syncParentProductStock($prodId);
+                        InventoryManager::logMovement($prodId, $varId, $prev, $prev + $qty, 'order_restore', $order['order_number'], "Reposición automática por estado '{$newStatus}'");
+                        if ($prevParent <= 0 && $newParent > 0) {
+                            $replenishedEvents[] = [$prodId, $newParent];
+                        }
+                    } else {
+                        $prev = (int)($curParent['quantity'] ?? 0);
+                        Database::query("UPDATE " . Database::table('products') . " SET quantity = quantity + ? WHERE id = ?", [$qty, $prodId]);
+                        InventoryManager::logMovement($prodId, null, $prev, $prev + $qty, 'order_restore', $order['order_number'], "Reposición automática por estado '{$newStatus}'");
+                        if ($prev <= 0 && ($prev + $qty) > 0) {
+                            $replenishedEvents[] = [$prodId, $prev + $qty];
+                        }
+                    }
+                }
+                if (!empty($order['coupon_code'])) {
+                    Database::query("UPDATE " . Database::table('coupons') . " SET usage_count = GREATEST(0, usage_count - 1) WHERE code = ?", [$order['coupon_code']]);
+                }
+
+                if ($startedTx) {
+                    $pdo->commit();
+                }
+                foreach ($replenishedEvents as [$pId, $nStock]) {
+                    PluginManager::doAction('stock_replenished', $pId, $nStock);
+                }
+                return true;
+            }
+
+            if (!$isTerminalReturn && $wasRestored) {
+                $claim = Database::query("UPDATE {$ordersTable} SET stock_restored = 0 WHERE id = ? AND stock_restored = 1", [$orderId]);
+                if ($claim->rowCount() !== 1) {
+                    if ($startedTx && $pdo->inTransaction()) {
+                        $pdo->commit();
+                    }
+                    return false;
+                }
+
+                foreach ($items as $item) {
+                    $qty = max(0, (int)$item['quantity']);
+                    $prodId = (int)$item['product_id'];
+                    $varId = !empty($item['variant_id']) ? (int)$item['variant_id'] : null;
+                    if ($qty <= 0 || $prodId <= 0) continue;
+
+                    $curProd = Database::fetch("SELECT quantity, track_quantity FROM " . Database::table('products') . " WHERE id = ? FOR UPDATE", [$prodId]);
+                    if (!$curProd || empty($curProd['track_quantity'])) continue;
+
+                    if ($varId) {
+                        $curVar = Database::fetch("SELECT quantity FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ? FOR UPDATE", [$varId, $prodId]);
+                        if (!$curVar) continue;
+                        $prev = (int)($curVar['quantity'] ?? 0);
+                        $next = max(0, $prev - $qty);
+                        Database::query("UPDATE " . Database::table('product_variants') . " SET quantity = ? WHERE id = ?", [$next, $varId]);
+                        InventoryManager::syncParentProductStock($prodId);
+                        InventoryManager::logMovement($prodId, $varId, $prev, $next, 'order_reserve', $order['order_number'], "Reserva por reactivación de pedido");
+                    } else {
+                        $prev = (int)($curProd['quantity'] ?? 0);
+                        $next = max(0, $prev - $qty);
+                        Database::query("UPDATE " . Database::table('products') . " SET quantity = ? WHERE id = ?", [$next, $prodId]);
+                        InventoryManager::logMovement($prodId, null, $prev, $next, 'order_reserve', $order['order_number'], "Reserva por reactivación de pedido");
+                    }
+                }
+                if (!empty($order['coupon_code'])) {
+                    Database::query("UPDATE " . Database::table('coupons') . " SET usage_count = usage_count + 1 WHERE code = ?", [$order['coupon_code']]);
+                }
+
+                if ($startedTx) {
+                    $pdo->commit();
+                }
+                return true;
+            }
+
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->commit();
+            }
             return false;
+        } catch (\Throwable $e) {
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
         }
-
-        $isTerminalReturn = in_array($newStatus, ['cancelled', 'returned'], true);
-        $wasRestored = !empty($order['stock_restored']);
-        $items = Database::fetchAll("SELECT product_id, variant_id, quantity FROM " . Database::table('order_items') . " WHERE order_id = ?", [$orderId]);
-
-        if ($isTerminalReturn && !$wasRestored) {
-            foreach ($items as $item) {
-                $qty = max(0, (int)$item['quantity']);
-                $prodId = (int)$item['product_id'];
-                $varId = !empty($item['variant_id']) ? (int)$item['variant_id'] : null;
-                if ($qty <= 0 || $prodId <= 0) continue;
-
-                if ($varId) {
-                    $curParent = Database::fetch("SELECT quantity FROM " . Database::table('products') . " WHERE id = ?", [$prodId]);
-                    $prevParent = (int)($curParent['quantity'] ?? 0);
-                    $curVar = Database::fetch("SELECT quantity FROM " . Database::table('product_variants') . " WHERE id = ?", [$varId]);
-                    $prev = (int)($curVar['quantity'] ?? 0);
-                    Database::query("UPDATE " . Database::table('product_variants') . " SET quantity = quantity + ? WHERE id = ?", [$qty, $varId]);
-                    $newParent = InventoryManager::syncParentProductStock($prodId);
-                    InventoryManager::logMovement($prodId, $varId, $prev, $prev + $qty, 'order_restore', $order['order_number'], "Reposición automática por estado '{$newStatus}'");
-                    if ($prevParent <= 0 && $newParent > 0) {
-                        PluginManager::doAction('stock_replenished', $prodId, $newParent);
-                    }
-                } else {
-                    $curProd = Database::fetch("SELECT quantity FROM " . Database::table('products') . " WHERE id = ?", [$prodId]);
-                    $prev = (int)($curProd['quantity'] ?? 0);
-                    Database::query("UPDATE " . Database::table('products') . " SET quantity = quantity + ? WHERE id = ?", [$qty, $prodId]);
-                    InventoryManager::logMovement($prodId, null, $prev, $prev + $qty, 'order_restore', $order['order_number'], "Reposición automática por estado '{$newStatus}'");
-                    if ($prev <= 0 && ($prev + $qty) > 0) {
-                        PluginManager::doAction('stock_replenished', $prodId, $prev + $qty);
-                    }
-                }
-            }
-            if (!empty($order['coupon_code'])) {
-                Database::query("UPDATE " . Database::table('coupons') . " SET usage_count = GREATEST(0, usage_count - 1) WHERE code = ?", [$order['coupon_code']]);
-            }
-            Database::update('orders', ['stock_restored' => 1], "id = :id", ['id' => $orderId]);
-            return true;
-        }
-
-        if (!$isTerminalReturn && $wasRestored) {
-            foreach ($items as $item) {
-                $qty = max(0, (int)$item['quantity']);
-                $prodId = (int)$item['product_id'];
-                $varId = !empty($item['variant_id']) ? (int)$item['variant_id'] : null;
-                if ($qty <= 0 || $prodId <= 0) continue;
-
-                if ($varId) {
-                    $curVar = Database::fetch("SELECT quantity FROM " . Database::table('product_variants') . " WHERE id = ?", [$varId]);
-                    $prev = (int)($curVar['quantity'] ?? 0);
-                    $next = max(0, $prev - $qty);
-                    Database::query("UPDATE " . Database::table('product_variants') . " SET quantity = ? WHERE id = ?", [$next, $varId]);
-                    InventoryManager::syncParentProductStock($prodId);
-                    InventoryManager::logMovement($prodId, $varId, $prev, $next, 'order_reserve', $order['order_number'], "Reserva por reactivación de pedido");
-                } else {
-                    $curProd = Database::fetch("SELECT quantity FROM " . Database::table('products') . " WHERE id = ?", [$prodId]);
-                    $prev = (int)($curProd['quantity'] ?? 0);
-                    $next = max(0, $prev - $qty);
-                    Database::query("UPDATE " . Database::table('products') . " SET quantity = ? WHERE id = ?", [$next, $prodId]);
-                    InventoryManager::logMovement($prodId, null, $prev, $next, 'order_reserve', $order['order_number'], "Reserva por reactivación de pedido");
-                }
-            }
-            if (!empty($order['coupon_code'])) {
-                Database::query("UPDATE " . Database::table('coupons') . " SET usage_count = usage_count + 1 WHERE code = ?", [$order['coupon_code']]);
-            }
-            Database::update('orders', ['stock_restored' => 0], "id = :id", ['id' => $orderId]);
-            return true;
-        }
-
-        return false;
     }
 
     private static bool $proofSchemaChecked = false;

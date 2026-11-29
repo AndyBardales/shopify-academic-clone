@@ -115,9 +115,10 @@ class DashboardAnalytics {
                 FROM {$oTable}
                 WHERE status NOT IN ('cancelled', 'returned')
                 GROUP BY DATE_FORMAT(created_at, '%Y-%m')
-                ORDER BY bucket ASC
+                ORDER BY bucket DESC
                 LIMIT 12
             ");
+            $rows = array_reverse($rows);
             foreach ($rows as $r) {
                 $ym = (string)$r['bucket'];
                 $series[] = [

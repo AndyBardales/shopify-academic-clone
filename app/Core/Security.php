@@ -114,6 +114,40 @@ class Security {
         return $ip !== '' ? $ip : '0.0.0.0';
     }
 
+    public static function sanitizeCsvCell($value): string {
+        $str = (string)($value ?? '');
+        if ($str === '') {
+            return '';
+        }
+        $trimmedLeft = ltrim($str, " \t\r\n");
+        $first = $str[0];
+        $firstNonSpace = $trimmedLeft !== '' ? $trimmedLeft[0] : '';
+        if (in_array($first, ['=', '+', '-', '@', "\t", "\r"], true)
+            || in_array($firstNonSpace, ['=', '+', '-', '@'], true)) {
+            return "'" . $str;
+        }
+        return $str;
+    }
+
+    private static function withAttemptsLock(callable $fn) {
+        $locked = false;
+        try {
+            $row = Database::fetch("SELECT GET_LOCK('scms_login_attempts_lock', 3) AS lck");
+            $locked = !empty($row['lck']);
+        } catch (\Throwable $e) {
+            $locked = false;
+        }
+        try {
+            return $fn();
+        } finally {
+            if ($locked) {
+                try {
+                    Database::fetch("SELECT RELEASE_LOCK('scms_login_attempts_lock')");
+                } catch (\Throwable $e) {}
+            }
+        }
+    }
+
     private static function loadAttemptsLedger(): array {
         try {
             $raw = Settings::getRaw('security_login_attempts', '{}');
@@ -139,8 +173,24 @@ class Security {
 
     private static function saveAttemptsLedger(array $ledger): void {
         try {
-            if (count($ledger) > 300) {
-                $ledger = array_slice($ledger, -300, null, true);
+            $maxEntries = 1000;
+            if (count($ledger) > $maxEntries) {
+                $now = time();
+                $activeLocks = [];
+                $others = [];
+                foreach ($ledger as $k => $entry) {
+                    if ((int)($entry['locked_until'] ?? 0) > $now) {
+                        $activeLocks[$k] = $entry;
+                    } else {
+                        $others[$k] = $entry;
+                    }
+                }
+                $keepOthers = max(0, $maxEntries - count($activeLocks));
+                if (count($others) > $keepOthers) {
+                    uasort($others, fn($a, $b) => ((int)($a['last_attempt'] ?? 0)) <=> ((int)($b['last_attempt'] ?? 0)));
+                    $others = array_slice($others, -$keepOthers, null, true);
+                }
+                $ledger = $activeLocks + $others;
             }
             Settings::saveMany([
                 'security_login_attempts' => json_encode($ledger, JSON_UNESCAPED_UNICODE)
@@ -197,54 +247,53 @@ class Security {
     }
 
     public static function recordFailedLogin(string $scope, string $email, ?string $ip = null): array {
-        $ledger = self::loadAttemptsLedger();
-        $keys = self::attemptKeys($scope, $email, $ip);
-        $now = time();
+        return self::withAttemptsLock(function () use ($scope, $email, $ip): array {
+            $ledger = self::loadAttemptsLedger();
+            $keys = self::attemptKeys($scope, $email, $ip);
+            $now = time();
 
-        $bump = function (string $key, int $limit) use (&$ledger, $now): int {
-            $prev = $ledger[$key] ?? ['count' => 0, 'last_attempt' => 0, 'locked_until' => 0];
-            $count = (((int)$prev['last_attempt'] + self::ATTEMPT_WINDOW_SEC) >= $now)
-                ? ((int)$prev['count'] + 1)
-                : 1;
-            $lockedUntil = (int)($prev['locked_until'] ?? 0);
-            if ($count >= $limit && $lockedUntil <= $now) {
-                $lockedUntil = $now + self::LOCKOUT_DURATION_SEC;
-            }
-            $ledger[$key] = [
-                'count' => $count,
-                'last_attempt' => $now,
-                'locked_until' => $lockedUntil,
+            $bump = function (string $key, int $limit) use (&$ledger, $now): int {
+                $prev = $ledger[$key] ?? ['count' => 0, 'last_attempt' => 0, 'locked_until' => 0];
+                $count = (((int)$prev['last_attempt'] + self::ATTEMPT_WINDOW_SEC) >= $now)
+                    ? ((int)$prev['count'] + 1)
+                    : 1;
+                $lockedUntil = (int)($prev['locked_until'] ?? 0);
+                if ($count >= $limit && $lockedUntil <= $now) {
+                    $lockedUntil = $now + self::LOCKOUT_DURATION_SEC;
+                }
+                $ledger[$key] = [
+                    'count' => $count,
+                    'last_attempt' => $now,
+                    'locked_until' => $lockedUntil,
+                ];
+                return $lockedUntil > $now ? ($lockedUntil - $now) : 0;
+            };
+
+            $ipLock = $bump($keys['ip'], self::MAX_IP_ATTEMPTS);
+            $acctLock = isset($keys['acct']) ? $bump($keys['acct'], self::MAX_ACCOUNT_ATTEMPTS) : 0;
+            self::saveAttemptsLedger($ledger);
+
+            $remLock = max($ipLock, $acctLock);
+            $acctCount = isset($keys['acct']) ? (int)($ledger[$keys['acct']]['count'] ?? 0) : 0;
+            return [
+                'locked' => $remLock > 0,
+                'remaining_seconds' => $remLock,
+                'attempts' => $acctCount,
+                'remaining_attempts' => max(0, self::MAX_ACCOUNT_ATTEMPTS - $acctCount),
             ];
-            return $lockedUntil > $now ? ($lockedUntil - $now) : 0;
-        };
-
-        $ipLock = $bump($keys['ip'], self::MAX_IP_ATTEMPTS);
-        $acctLock = isset($keys['acct']) ? $bump($keys['acct'], self::MAX_ACCOUNT_ATTEMPTS) : 0;
-        self::saveAttemptsLedger($ledger);
-
-        $remLock = max($ipLock, $acctLock);
-        $acctCount = isset($keys['acct']) ? (int)($ledger[$keys['acct']]['count'] ?? 0) : 0;
-        return [
-            'locked' => $remLock > 0,
-            'remaining_seconds' => $remLock,
-            'attempts' => $acctCount,
-            'remaining_attempts' => max(0, self::MAX_ACCOUNT_ATTEMPTS - $acctCount),
-        ];
+        });
     }
 
     public static function clearLoginAttempts(string $scope, string $email, ?string $ip = null): void {
-        $ledger = self::loadAttemptsLedger();
-        $keys = self::attemptKeys($scope, $email, $ip);
-        $changed = false;
-        foreach ($keys as $k) {
-            if (isset($ledger[$k])) {
-                unset($ledger[$k]);
-                $changed = true;
+        self::withAttemptsLock(function () use ($scope, $email, $ip): void {
+            $ledger = self::loadAttemptsLedger();
+            $keys = self::attemptKeys($scope, $email, $ip);
+            // Solo limpiar el contador de la cuenta autenticada; conservar el bucket por IP para impedir evasión de fuerza bruta
+            if (isset($keys['acct'], $ledger[$keys['acct']])) {
+                unset($ledger[$keys['acct']]);
+                self::saveAttemptsLedger($ledger);
             }
-        }
-        if ($changed) {
-            self::saveAttemptsLedger($ledger);
-        }
+        });
     }
 
     public static function formatWaitTime(int $seconds): string {

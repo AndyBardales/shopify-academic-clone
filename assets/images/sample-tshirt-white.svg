@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%">
+  <rect width="400" height="400" fill="#F8FAFC"/>
+  <!-- Camiseta Blanca con bordes y costuras finas -->
+  <path d="M120 100 L160 80 Q200 120 240 80 L280 100 L320 160 L280 180 L280 320 L120 320 L120 180 L80 160 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Cuello -->
+  <path d="M160 80 Q200 120 240 80" fill="none" stroke="#94A3B8" stroke-width="3"/>
+  <text x="200" y="360" font-family="Inter, sans-serif" font-size="16" font-weight="600" fill="#64748B" text-anchor="middle">Camiseta Oversize (Blanco)</text>
+</svg>

@@ -95,7 +95,7 @@ ob_start(); ?>
                         <div class="card-img-wrap">
                             <span class="product-badge-fresh">Garantizado</span>
                             <?php if (!empty($img)): ?>
-                                <img src="<?= $baseUrl ?>/<?= htmlspecialchars(ltrim($img, '/')) ?>" alt="<?= htmlspecialchars($prod['name']) ?>">
+                                <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$img, $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($prod['name']) ?>">
                             <?php else: ?>
                                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
@@ -150,7 +150,7 @@ ob_start(); ?>
                 <div class="category-icon-box" style="background: #FEF3C7; color: #B45309;">
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="1" y="3" width="15" height="13"></rect>
-                        <polygon points="16 8 20 8 23 11 23 16 16 16 8"></polygon>
+                        <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
                         <circle cx="5.5" cy="18.5" r="2.5"></circle>
                         <circle cx="18.5" cy="18.5" r="2.5"></circle>
                     </svg>

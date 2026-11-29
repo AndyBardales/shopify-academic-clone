@@ -90,6 +90,7 @@
     </div>
     <div class="card-body">
         <form id="new-customer-form" method="POST" action="<?= $baseUrl ?>/admin/customers/store">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
             <div class="form-row">
                 <div class="form-group">
                     <label for="new_cust_name">Nombre completo *</label>

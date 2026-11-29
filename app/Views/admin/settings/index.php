@@ -304,6 +304,7 @@ $hasPaymentPlugin = $hasPaymentPlugin ?? false;
 </div>
 
 <form id="settings-form" method="POST" action="<?= $baseUrl ?>/admin/settings/save">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
     <div class="settings-layout">
         <!-- NAVEGACIÓN LATERAL POR CATEGORÍA -->
         <aside class="settings-nav" role="tablist" aria-label="Categorías de ajustes">

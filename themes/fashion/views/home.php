@@ -73,7 +73,7 @@ ob_start(); ?>
                 <a href="<?= $baseUrl ?>/product/<?= htmlspecialchars($p['slug']) ?>" class="fashion-card">
                     <div class="fashion-card-image">
                         <?php if (!empty($p['featured_image'])): ?>
-                            <img src="<?= $baseUrl ?>/<?= htmlspecialchars($p['featured_image']) ?>" alt="<?= htmlspecialchars($p['name']) ?>">
+                            <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$p['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>">
                         <?php else: ?>
                             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#D4D4D4" stroke-width="1.5">
                                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>

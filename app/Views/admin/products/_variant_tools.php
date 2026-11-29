@@ -133,6 +133,10 @@ $defaultOpt2Preview = htmlspecialchars($product['option2_name'] ?? ($defaultOpt2
         if (dEl) dEl.value = document.getElementById('scms_vdm_desc').value;
         if (pEl) pEl.value = document.getElementById('scms_vdm_specs').value;
         updateRowDetailDot(activeVarRow);
+        var parentForm = activeVarRow.closest('form');
+        if (parentForm && window.ShopCMS && typeof window.ShopCMS.markDirty === 'function') {
+            window.ShopCMS.markDirty(parentForm);
+        }
         window.scmsCloseVarDetailsModal();
     };
 
@@ -217,7 +221,7 @@ $defaultOpt2Preview = htmlspecialchars($product['option2_name'] ?? ($defaultOpt2
         var cardHidden = !!(generalCard && generalCard.style.display === 'none');
         var missing = [];
         checks.forEach(function(c) {
-            if (cardHidden && (c.id === 'price' || c.id === 'quantity')) {
+            if (cardHidden && (c.id === 'price' || c.id === 'quantity' || c.id === 'sku')) {
                 return;
             }
             var el = document.getElementById(c.id);
@@ -310,7 +314,10 @@ $defaultOpt2Preview = htmlspecialchars($product['option2_name'] ?? ($defaultOpt2
             }
             previewDataUrl = URL.createObjectURL(pendingBulkFile);
         } else if (existingChoice !== '') {
-            previewDataUrl = (/^https?:\/\//i.test(existingChoice) || existingChoice.indexOf('/') === 0) ? existingChoice : ('/' + existingChoice.replace(/^\/+/, ''));
+            var scmsBase = <?= json_encode(rtrim(defined('APP_URL') ? APP_URL : '', '/'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) ?>;
+            previewDataUrl = (/^https?:\/\//i.test(existingChoice) || existingChoice.indexOf('/') === 0)
+                ? existingChoice
+                : ((scmsBase ? scmsBase + '/' : '/') + existingChoice.replace(/^\/+/, ''));
         }
 
         var matchedCount = 0;
@@ -359,6 +366,12 @@ $defaultOpt2Preview = htmlspecialchars($product['option2_name'] ?? ($defaultOpt2
             feedback.textContent = matchedCount > 0
                 ? ('Aplicado a ' + matchedCount + ' fila(s).')
                 : 'Sin coincidencias para "' + targetAttr + '".';
+        }
+        if (matchedCount > 0) {
+            var bulkForm = document.getElementById('variants_table_body') ? document.getElementById('variants_table_body').closest('form') : null;
+            if (bulkForm && window.ShopCMS && typeof window.ShopCMS.markDirty === 'function') {
+                window.ShopCMS.markDirty(bulkForm);
+            }
         }
         if (matchedCount > 0 && pendingBulkFile) {
             pendingBulkFile = null;

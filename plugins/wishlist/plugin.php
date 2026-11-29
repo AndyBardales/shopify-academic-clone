@@ -10,8 +10,9 @@ use ShopCMS\Core\PluginManager;
 use ShopCMS\Core\Settings;
 use ShopCMS\Core\StorefrontExperience;
 use ShopCMS\Core\ThemeCustomizer;
+use ShopCMS\Core\ThemeManager;
 
-if (!function_exists('scms_wishlist_customer_data')) {
+if (!function_exists('scms_wishlist_customer_ids')) {
     function scms_wishlist_customer_ids(int $customerId): array {
         if ($customerId <= 0) return [];
         try {
@@ -45,7 +46,7 @@ if (!function_exists('scms_wishlist_customer_data')) {
                 'slug' => $r['slug'],
                 'price' => (float)$r['price'],
                 'currency' => $sym,
-                'image' => !empty($r['featured_image']) ? ($baseUrl . '/' . ltrim($r['featured_image'], '/')) : '',
+                'image' => !empty($r['featured_image']) ? ThemeManager::resolveImageUrl((string)$r['featured_image'], $baseUrl) : '',
                 'url' => $baseUrl . '/product/' . $r['slug'],
             ];
         }
@@ -117,35 +118,19 @@ PluginManager::addAction('theme_footer', function () {
     $initialItems = $customerId > 0 ? scms_wishlist_customer_products($customerId) : [];
     $waBottom = (Settings::getBool('whatsapp_widget_enabled', false) && trim(Settings::get('store_phone', '')) !== '') ? '72px' : '20px';
 
-    if ($customerId <= 0) {
-        // Usuario no autenticado: limpiar posibles restos heredados y exigir inicio de sesión al interactuar
-        echo '
-        <script>
-        (function() {
-            try {
-                localStorage.removeItem("shopcms_wishlist");
-                localStorage.removeItem("shopcms_wishlist_items");
-            } catch (e) {}
-            var BASE = ' . json_encode($baseUrl) . ';
-            window.toggleWishlist = function() {
-                var target = window.location.pathname;
-                if (BASE && target.indexOf(BASE) === 0) target = target.slice(BASE.length) || "/";
-                window.location.href = BASE + "/login?auth_msg=wishlist&redirect=" + encodeURIComponent(target);
-            };
-        })();
-        </script>';
-        return;
-    }
+    $isLoggedIn = $customerId > 0;
+    $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
     echo '
     <!-- BOTÓN DE WISHLIST INTEGRADO EN CABECERA / RESPONSIVO MÓVIL (SOLO USUARIO AUTENTICADO) -->
+    ' . ($isLoggedIn ? '
     <button type="button" id="scms-wishlist-fab" class="scms-wishlist-fab" onclick="openWishlistModal(false)" style="display: ' . (count($initialItems) > 0 ? 'inline-flex' : 'none') . ';" aria-label="Favoritos">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="var(--color-primary, #008060)" stroke="var(--color-primary, #008060)" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
         <span class="scms-wishlist-label">Favoritos</span>
         <span id="scms-wishlist-count" class="scms-wishlist-badge">' . count($initialItems) . '</span>
-    </button>
+    </button>' : '') . '
 
-    <!-- MODAL DE LISTA DE DESEOS -->
+    <!-- MODAL DE LISTA DE DESEOS (PROPIA O COMPARTIDA) -->
     <div id="scms-wishlist-modal" style="display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 10020; align-items: center; justify-content: center; padding: 20px;">
         <div style="background: var(--color-surface, #FFFFFF); color: var(--color-text, #111827); border: 1px solid var(--color-border, #E5E7EB); max-width: 620px; width: 100%; border-radius: 14px; padding: 24px; box-shadow: 0 20px 44px rgba(0,0,0,0.25); max-height: 88vh; overflow-y: auto;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--color-border, #E5E7EB); padding-bottom: 12px;">
@@ -180,8 +165,34 @@ PluginManager::addAction('theme_footer', function () {
             localStorage.removeItem("shopcms_wishlist_items");
         } catch (e) {}
 
-        var BASE = ' . json_encode($baseUrl) . ';
-        var wishlistProducts = ' . json_encode($initialItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ';
+        var BASE = ' . json_encode($baseUrl, $jsonFlags) . ';
+        var IS_LOGGED_IN = ' . ($isLoggedIn ? 'true' : 'false') . ';
+        var wishlistProducts = ' . json_encode($initialItems, $jsonFlags) . ';
+
+        function getRelativeRedirectPath() {
+            var target = window.location.pathname || "/";
+            try {
+                var basePath = new URL(BASE || "/", window.location.origin).pathname.replace(/\/+$/, "");
+                if (basePath && basePath !== "/" && (target === basePath || target.indexOf(basePath + "/") === 0)) {
+                    target = target.slice(basePath.length) || "/";
+                }
+            } catch (e) {}
+            if (window.location.search) {
+                target += window.location.search;
+            }
+            return target.charAt(0) === "/" ? target : ("/" + target);
+        }
+
+        function buildFullBaseUrl() {
+            if (!BASE) return window.location.origin;
+            if (/^https?:\/\//i.test(BASE)) return BASE.replace(/\/+$/, "");
+            return window.location.origin + "/" + BASE.replace(/^\/+|\/+$/g, "");
+        }
+
+        function formatCompactHearts(val) {
+            var n = Number(val || 0);
+            return n >= 1000 ? (n / 1000).toFixed(1) + "K" : String(n);
+        }
 
         function mountWishlistInHeader() {
             var fab = document.getElementById("scms-wishlist-fab");
@@ -230,6 +241,10 @@ PluginManager::addAction('theme_footer', function () {
         }
 
         async function syncServer(action, productId) {
+            if (!IS_LOGGED_IN) {
+                window.location.href = BASE + "/login?auth_msg=wishlist&redirect=" + encodeURIComponent(getRelativeRedirectPath());
+                return null;
+            }
             var res = await fetch(BASE + "/plugin/wishlist/sync", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -237,20 +252,20 @@ PluginManager::addAction('theme_footer', function () {
             });
             var data = await res.json();
             if (res.status === 401 || (data && data.require_login)) {
-                window.location.href = BASE + "/login?auth_msg=wishlist";
+                window.location.href = BASE + "/login?auth_msg=wishlist&redirect=" + encodeURIComponent(getRelativeRedirectPath());
                 return null;
             }
             if (data && data.ok) {
                 wishlistProducts = Array.isArray(data.products) ? data.products : [];
                 if (typeof data.product_hearts === "number" && Number(productId) > 0) {
+                    var compactLabel = formatCompactHearts(data.product_hearts);
                     var hc = document.getElementById("wishlist_heart_count_" + Number(productId));
                     if (hc) {
-                        var val = data.product_hearts;
-                        hc.textContent = val >= 1000 ? (val / 1000).toFixed(1) + "K" : String(val);
+                        hc.textContent = compactLabel;
                     }
                     var hcTop = document.getElementById("scms_top_heart_count_" + Number(productId));
                     if (hcTop) {
-                        hcTop.textContent = String(data.product_hearts);
+                        hcTop.textContent = compactLabel;
                     }
                 }
                 updateFab();
@@ -267,13 +282,15 @@ PluginManager::addAction('theme_footer', function () {
             var shareBar = document.getElementById("scms-wishlist-share-bar");
             if (!box) return;
             if (!products.length) {
-                box.innerHTML = "<p style=\'text-align:center;color:#6B7280;padding:24px 10px;font-size:13.5px;\'>Aún no tienes productos guardados en tu lista de deseos.</p>";
+                box.innerHTML = "<p style=\'text-align:center;color:#6B7280;padding:24px 10px;font-size:13.5px;\'>"
+                    + (isSharedMode ? "No se encontraron productos disponibles en esta lista compartida." : "Aún no tienes productos guardados en tu lista de deseos.")
+                    + "</p>";
                 if (shareBar) shareBar.style.display = "none";
                 return;
             }
-            if (shareBar) shareBar.style.display = isSharedMode ? "none" : "flex";
+            if (shareBar) shareBar.style.display = (isSharedMode || !IS_LOGGED_IN) ? "none" : "flex";
             var ids = products.map(function(p) { return p.id; });
-            var shareUrl = window.location.origin + BASE + "/catalog?wishlist=" + ids.join(",");
+            var shareUrl = buildFullBaseUrl() + "/catalog?wishlist=" + ids.join(",");
             var waEl = document.getElementById("scms-wishlist-wa-share");
             if (waEl) {
                 waEl.href = "https://wa.me/?text=" + encodeURIComponent("Mira mi lista de deseos: " + shareUrl);
@@ -302,7 +319,8 @@ PluginManager::addAction('theme_footer', function () {
         }
 
         window.saveSharedItem = async function(id) {
-            await syncServer("add", id);
+            var res = await syncServer("add", id);
+            if (!res) return;
             var fb = document.getElementById("scms-wishlist-feedback");
             if (fb) {
                 fb.textContent = "Producto guardado en tu propia lista de deseos.";
@@ -333,6 +351,10 @@ PluginManager::addAction('theme_footer', function () {
                     renderModalList([], true);
                 }
             } else {
+                if (!IS_LOGGED_IN) {
+                    window.location.href = BASE + "/login?auth_msg=wishlist&redirect=" + encodeURIComponent(getRelativeRedirectPath());
+                    return;
+                }
                 if (title) title.textContent = "Mi Lista de Deseos";
                 if (sub) sub.textContent = "Tus productos favoritos guardados de forma privada en tu cuenta.";
                 renderModalList(wishlistProducts, false);
@@ -348,7 +370,7 @@ PluginManager::addAction('theme_footer', function () {
         window.copyWishlistShareLink = function() {
             var ids = wishlistProducts.map(function(p) { return p.id; });
             if (!ids.length) return;
-            var url = window.location.origin + BASE + "/catalog?wishlist=" + ids.join(",");
+            var url = buildFullBaseUrl() + "/catalog?wishlist=" + ids.join(",");
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(url);
             }
@@ -365,12 +387,14 @@ PluginManager::addAction('theme_footer', function () {
         };
 
         document.addEventListener("DOMContentLoaded", function() {
-            mountWishlistInHeader();
-            updateFab();
+            if (IS_LOGGED_IN) {
+                mountWishlistInHeader();
+                updateFab();
+            }
             var params = new URLSearchParams(window.location.search);
             var shared = params.get("wishlist");
             if (shared) {
-                var parsed = shared.split(",").map(Number).filter(Boolean);
+                var parsed = shared.split(",").map(Number).filter(function(n) { return n > 0; });
                 if (parsed.length) window.openWishlistModal(parsed);
             }
         });

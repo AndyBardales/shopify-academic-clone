@@ -65,6 +65,16 @@ $baseUrl = defined('APP_URL') ? APP_URL : '';
         <p style="font-size: 13px; color: var(--color-text-secondary); margin-top: 4px;">Inicia sesión con tu cuenta de administrador</p>
     </div>
 
+    <?php if (!empty($success)): ?>
+        <div class="alert-message success" style="margin-bottom: 16px; background: #ECFDF5; color: #065F46; border: 1px solid #34D399; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; display: flex; align-items: flex-start; gap: 8px; line-height: 1.45;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; margin-top:1px;">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+            <span><?= htmlspecialchars((string)$success) ?></span>
+        </div>
+    <?php endif; ?>
+
     <?php if (!empty($error)): ?>
         <div id="admin-login-alert" class="alert-message error" style="margin-bottom: 16px; background: #FEF2F2; color: #991B1B; border: 1px solid #F87171; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 8px;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">

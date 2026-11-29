@@ -204,7 +204,7 @@ class StoreController {
 
         $sql = "SELECT id FROM " . Database::table('orders') . " 
                 WHERE UPPER(coupon_code) = UPPER(?) 
-                  AND status != 'cancelled' 
+                  AND status NOT IN ('cancelled', 'returned') 
                   AND (" . implode(' OR ', $conditions) . ") 
                 LIMIT 1";
         return (bool)Database::fetch($sql, $params);
@@ -329,14 +329,76 @@ class StoreController {
     }
 
     public function cart(): void {
-        $this->requireCustomer("Inicia sesión con tu cuenta de cliente para ver tu carrito de compras.", "cart");
-        $cart = $_SESSION['cart'] ?? [];
+        $isEditorPreview = \ShopCMS\Core\ThemeCustomizer::isEditorPreview() && \ShopCMS\Core\Auth::isAdmin();
+        if (!$isEditorPreview) {
+            $this->requireCustomer("Inicia sesión con tu cuenta de cliente para ver tu carrito de compras.", "cart");
+        }
+        $cart = (!$isEditorPreview && is_array($_SESSION['cart'] ?? null)) ? $_SESSION['cart'] : [];
+
+        // Refrescar precios, disponibilidad y nombres vivos desde BD en cada visita al carrito
+        if (!$isEditorPreview && !empty($cart)) {
+            $cartChanged = false;
+            $removedNames = [];
+            foreach ($cart as $cartKey => $item) {
+                $pid = (int)($item['product_id'] ?? 0);
+                $vid = !empty($item['variant_id']) ? (int)$item['variant_id'] : null;
+                $prod = Database::fetch(
+                    "SELECT id, name, price, featured_image, has_variants FROM " . Database::table('products') . " WHERE id = ? AND is_active = 1",
+                    [$pid]
+                );
+                if (!$prod) {
+                    $removedNames[] = (string)($item['name'] ?? 'Producto');
+                    unset($cart[$cartKey]);
+                    $cartChanged = true;
+                    continue;
+                }
+                $liveName = (string)$prod['name'];
+                $livePrice = (float)$prod['price'];
+                $liveImg = (string)($prod['featured_image'] ?? '');
+                if ($vid) {
+                    $var = Database::fetch(
+                        "SELECT id, title, price, image_url FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ?",
+                        [$vid, $pid]
+                    );
+                    if (!$var) {
+                        $removedNames[] = (string)($item['name'] ?? $liveName);
+                        unset($cart[$cartKey]);
+                        $cartChanged = true;
+                        continue;
+                    }
+                    $liveName .= ' (' . $var['title'] . ')';
+                    $livePrice = (float)$var['price'];
+                    if (!empty($var['image_url'])) {
+                        $liveImg = (string)$var['image_url'];
+                    }
+                } elseif (!empty($prod['has_variants'])) {
+                    $removedNames[] = (string)($item['name'] ?? $liveName);
+                    unset($cart[$cartKey]);
+                    $cartChanged = true;
+                    continue;
+                }
+                if ((float)$item['price'] !== $livePrice || (string)$item['name'] !== $liveName || (string)($item['image'] ?? '') !== $liveImg) {
+                    $cart[$cartKey]['price'] = $livePrice;
+                    $cart[$cartKey]['name'] = $liveName;
+                    $cart[$cartKey]['image'] = $liveImg;
+                    $cartChanged = true;
+                }
+            }
+            if ($cartChanged) {
+                $_SESSION['cart'] = $cart;
+                \ShopCMS\Core\Auth::saveCustomerCart();
+                if (!empty($removedNames) && empty($_SESSION['cart_error'])) {
+                    $_SESSION['cart_error'] = 'Se retiraron artículos ya no disponibles: ' . implode(', ', array_slice($removedNames, 0, 3)) . '.';
+                }
+            }
+        }
+
         $subtotal = 0;
         foreach ($cart as $item) {
             $subtotal += $item['price'] * $item['quantity'];
         }
 
-        $discount = $this->recalculateCartCoupon((float)$subtotal);
+        $discount = $isEditorPreview ? 0.0 : $this->recalculateCartCoupon((float)$subtotal);
         $totals = Settings::calculateCheckoutTotals((float)$subtotal, (float)$discount);
 
         ThemeManager::render('cart', [
@@ -352,7 +414,7 @@ class StoreController {
             'freeShippingRemaining' => $totals['free_shipping_remaining'],
             'orderMinAmount' => Settings::getFloat('order_min_amount', 0.0),
             'total' => $totals['total'],
-            'couponCode' => $_SESSION['cart_coupon'] ?? null,
+            'couponCode' => $isEditorPreview ? null : ($_SESSION['cart_coupon'] ?? null),
             'currency' => $this->getCurrency()
         ]);
     }
@@ -362,8 +424,22 @@ class StoreController {
         $title = (string)$product['name'];
         $price = (float)$product['price'];
         $image = (string)($product['featured_image'] ?? '');
+        $hasVariants = !empty($product['has_variants']);
 
-        if ($variantId) {
+        if ($hasVariants) {
+            if (!$variantId || $variantId <= 0) {
+                return ['ok' => false, 'error' => "Por favor selecciona una variante disponible de '{$title}' antes de agregarlo al carrito.", 'notice' => '', 'clamped' => false];
+            }
+            $variant = Database::fetch("SELECT * FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ?", [$variantId, $productId]);
+            if (!$variant) {
+                return ['ok' => false, 'error' => "La variante seleccionada de '{$title}' ya no existe. Elige otra opción disponible.", 'notice' => '', 'clamped' => false];
+            }
+            $title .= " (" . $variant['title'] . ")";
+            $price = (float)$variant['price'];
+            if (!empty($variant['image_url'])) {
+                $image = (string)$variant['image_url'];
+            }
+        } elseif ($variantId) {
             $variant = Database::fetch("SELECT * FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ?", [$variantId, $productId]);
             if ($variant) {
                 $title .= " (" . $variant['title'] . ")";
@@ -387,6 +463,10 @@ class StoreController {
         $noticeMsg = 'Producto agregado a tu cesta.';
         $wasClamped = false;
 
+        if (!$stockInfo['exists']) {
+            return ['ok' => false, 'error' => "Lo sentimos, '{$title}' ya no se encuentra disponible.", 'notice' => '', 'clamped' => false];
+        }
+
         if ($stockInfo['track']) {
             if ($stockInfo['available'] <= 0) {
                 return ['ok' => false, 'error' => "Lo sentimos, '{$title}' se encuentra agotado temporalmente.", 'notice' => '', 'clamped' => false];
@@ -400,6 +480,9 @@ class StoreController {
 
         if (isset($_SESSION['cart'][$cartKey])) {
             $_SESSION['cart'][$cartKey]['quantity'] = $desiredQty;
+            $_SESSION['cart'][$cartKey]['price'] = $price;
+            $_SESSION['cart'][$cartKey]['name'] = $title;
+            $_SESSION['cart'][$cartKey]['image'] = $image;
         } else {
             $_SESSION['cart'][$cartKey] = [
                 'product_id' => $productId,
@@ -734,11 +817,20 @@ class StoreController {
         $customer = \ShopCMS\Core\Auth::customer();
         $customerId = (int)$customer['id'];
 
-        $customerName = trim($_POST['customer_name'] ?? $customer['name']);
-        $customerEmail = trim($_POST['customer_email'] ?? $customer['email']);
-        $customerPhone = trim($_POST['customer_phone'] ?? $customer['phone']);
-        $shippingAddress = trim($_POST['shipping_address'] ?? $customer['address']);
-        $paymentMethod = $_POST['payment_method'] ?? 'cod';
+        $customerName = trim((string)($_POST['customer_name'] ?? ''));
+        if ($customerName === '') $customerName = trim((string)($customer['name'] ?? ''));
+        $customerEmail = trim((string)($_POST['customer_email'] ?? ''));
+        if ($customerEmail === '') $customerEmail = trim((string)($customer['email'] ?? ''));
+        $customerPhone = trim((string)($_POST['customer_phone'] ?? ($customer['phone'] ?? '')));
+        $shippingAddress = trim((string)($_POST['shipping_address'] ?? ''));
+        if ($shippingAddress === '') $shippingAddress = trim((string)($customer['address'] ?? ''));
+        $paymentMethod = trim((string)($_POST['payment_method'] ?? ''));
+
+        if ($customerName === '' || !filter_var($customerEmail, FILTER_VALIDATE_EMAIL) || $shippingAddress === '') {
+            $_SESSION['cart_error'] = 'Por favor completa tu nombre completo, un correo electrónico válido y tu dirección de envío.';
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/checkout');
+            exit;
+        }
 
         // Actualizar datos de contacto y dirección del cliente en la BD
         Database::query("UPDATE " . Database::table('users') . " SET phone = COALESCE(NULLIF(?, ''), phone), address = COALESCE(NULLIF(?, ''), address) WHERE id = ?", [
@@ -752,9 +844,9 @@ class StoreController {
             $subtotal += $item['price'] * $item['quantity'];
         }
 
+        $currency = $this->getCurrency();
         $orderMinAmount = Settings::getFloat('order_min_amount', 0.0);
         if ($orderMinAmount > 0 && $subtotal < $orderMinAmount) {
-            $currency = $this->getCurrency();
             $_SESSION['cart_error'] = "El monto mínimo de compra en esta tienda es de " . $currency['symbol'] . number_format($orderMinAmount, 2) . ".";
             header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/cart');
             exit;
@@ -772,7 +864,7 @@ class StoreController {
         $taxAmount = $totals['tax_amount'];
         $total = $totals['total'];
 
-        // Verificar que el método de pago elegido siga habilitado
+        // Lista blanca estricta de métodos de pago habilitados
         $hasPaymentPlugin = false;
         try {
             $pg = Database::fetch("SELECT id FROM " . Database::table('plugins') . " WHERE slug = 'payment-gateway' AND is_active = 1");
@@ -781,10 +873,22 @@ class StoreController {
 
         $allowCod = Settings::getBool('enable_payment_cod', false);
         $allowBank = Settings::getBool('enable_payment_bank', false);
-        if ($paymentMethod === 'cod' && !$allowCod) {
-            $paymentMethod = $allowBank ? 'bank_transfer' : ($hasPaymentPlugin ? 'culqi_card' : 'cod');
-        } elseif ($paymentMethod === 'bank_transfer' && !$allowBank) {
-            $paymentMethod = $allowCod ? 'cod' : ($hasPaymentPlugin ? 'culqi_card' : 'bank_transfer');
+        $allowedMethods = [];
+        if ($allowCod) $allowedMethods[] = 'cod';
+        if ($allowBank) $allowedMethods[] = 'bank_transfer';
+        if ($hasPaymentPlugin) {
+            $allowedMethods[] = 'culqi_card';
+            $allowedMethods[] = 'paypal';
+        }
+        if (empty($allowedMethods)) {
+            $allowedMethods[] = 'cod';
+        }
+        if ($paymentMethod === '') {
+            $paymentMethod = $allowedMethods[0];
+        } elseif (!in_array($paymentMethod, $allowedMethods, true)) {
+            $_SESSION['cart_error'] = 'El método de pago seleccionado no es válido o no está habilitado en la tienda.';
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/checkout');
+            exit;
         }
 
         OrderWorkflow::ensurePaymentProofSchema();
@@ -812,18 +916,49 @@ class StoreController {
             $liveSubtotal = 0.0;
             foreach ($cart as $cartKey => &$item) {
                 $reqQty = max(1, (int)$item['quantity']);
-                $prod = Database::fetch("SELECT id, name, price, track_quantity, quantity FROM " . Database::table('products') . " WHERE id = ? AND is_active = 1 FOR UPDATE", [(int)$item['product_id']]);
+                $prod = Database::fetch(
+                    "SELECT id, name, sku, price, track_quantity, quantity, has_variants FROM " . Database::table('products') . " WHERE id = ? AND is_active = 1 FOR UPDATE",
+                    [(int)$item['product_id']]
+                );
                 if (!$prod) {
                     throw new \RuntimeException("El producto '{$item['name']}' ya no está disponible.");
                 }
                 $unitPrice = (float)$prod['price'];
-                if (!empty($item['variant_id'])) {
-                    $var = Database::fetch("SELECT id, price, quantity FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ? FOR UPDATE", [(int)$item['variant_id'], (int)$prod['id']]);
+                $item['track_quantity'] = !empty($prod['track_quantity']) ? 1 : 0;
+                $item['variant_title'] = null;
+                $item['sku'] = !empty($prod['sku']) ? (string)$prod['sku'] : null;
+
+                if (!empty($prod['has_variants'])) {
+                    if (empty($item['variant_id'])) {
+                        throw new \RuntimeException("Debes elegir una variante válida para '{$prod['name']}' antes de finalizar tu compra.");
+                    }
+                    $var = Database::fetch(
+                        "SELECT id, title, sku, price, quantity FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ? FOR UPDATE",
+                        [(int)$item['variant_id'], (int)$prod['id']]
+                    );
                     if (!$var || (!$allowBackorder && !empty($prod['track_quantity']) && (int)$var['quantity'] < $reqQty)) {
                         $disp = $var ? (int)$var['quantity'] : 0;
                         throw new \RuntimeException("Stock insuficiente para '{$item['name']}'. Disponible: {$disp}.");
                     }
                     $unitPrice = (float)$var['price'];
+                    $item['variant_title'] = (string)$var['title'];
+                    if (!empty($var['sku'])) {
+                        $item['sku'] = (string)$var['sku'];
+                    }
+                } elseif (!empty($item['variant_id'])) {
+                    $var = Database::fetch(
+                        "SELECT id, title, sku, price, quantity FROM " . Database::table('product_variants') . " WHERE id = ? AND product_id = ? FOR UPDATE",
+                        [(int)$item['variant_id'], (int)$prod['id']]
+                    );
+                    if (!$var || (!$allowBackorder && !empty($prod['track_quantity']) && (int)$var['quantity'] < $reqQty)) {
+                        $disp = $var ? (int)$var['quantity'] : 0;
+                        throw new \RuntimeException("Stock insuficiente para '{$item['name']}'. Disponible: {$disp}.");
+                    }
+                    $unitPrice = (float)$var['price'];
+                    $item['variant_title'] = (string)$var['title'];
+                    if (!empty($var['sku'])) {
+                        $item['sku'] = (string)$var['sku'];
+                    }
                 } elseif (!$allowBackorder && !empty($prod['track_quantity']) && (int)$prod['quantity'] < $reqQty) {
                     throw new \RuntimeException("Stock insuficiente para '{$item['name']}'. Disponible: " . (int)$prod['quantity'] . ".");
                 }
@@ -832,8 +967,33 @@ class StoreController {
             }
             unset($item);
 
+            // Revalidar monto mínimo y cupón tras recalcular subtotal vivo en BD
             $subtotal = $liveSubtotal;
-            $discount = $this->recalculateCartCoupon((float)$subtotal, [$customerEmail]);
+            if ($orderMinAmount > 0 && $subtotal < $orderMinAmount) {
+                throw new \RuntimeException("El monto mínimo de compra en esta tienda es de " . $currency['symbol'] . number_format($orderMinAmount, 2) . ".");
+            }
+
+            $appliedCoupon = $_SESSION['cart_coupon'] ?? null;
+            $discount = 0.0;
+            if (!empty($appliedCoupon)) {
+                $couponRow = Database::fetch(
+                    "SELECT * FROM " . Database::table('coupons') . " WHERE code = ? AND is_active = 1 FOR UPDATE",
+                    [$appliedCoupon]
+                );
+                if (!$couponRow) {
+                    unset($_SESSION['cart_coupon'], $_SESSION['cart_discount']);
+                    throw new \RuntimeException("El cupón '{$appliedCoupon}' ya no se encuentra disponible. Revisa tu carrito antes de continuar.");
+                }
+                [$cidCheck, $emailsCheck] = $this->getActiveCustomerIdentifiers([$customerEmail]);
+                $evalRes = $this->evaluateCoupon($couponRow, (float)$subtotal, $currency['symbol'], $cidCheck, $emailsCheck);
+                if (!$evalRes['valid']) {
+                    unset($_SESSION['cart_coupon'], $_SESSION['cart_discount']);
+                    throw new \RuntimeException($evalRes['error'] ?: "El cupón '{$appliedCoupon}' ya no aplica al total actualizado.");
+                }
+                $discount = (float)$evalRes['discount'];
+                $_SESSION['cart_discount'] = $discount;
+            }
+
             $totals = Settings::calculateCheckoutTotals((float)$subtotal, (float)$discount);
             $shippingAmount = $totals['shipping_amount'];
             $taxAmount = $totals['tax_amount'];
@@ -849,7 +1009,7 @@ class StoreController {
                 'shipping_address' => $shippingAddress,
                 'subtotal' => $subtotal,
                 'discount_amount' => $discount,
-                'coupon_code' => $_SESSION['cart_coupon'] ?? null,
+                'coupon_code' => $appliedCoupon ?: null,
                 'shipping_amount' => $shippingAmount,
                 'tax_amount' => $taxAmount,
                 'total' => $total,
@@ -861,21 +1021,28 @@ class StoreController {
                 'stock_restored' => 0
             ]);
 
-            // 3. Guardar líneas, descontar inventario reservado y registrar en Kardex
+            // 3. Guardar líneas, descontar inventario reservado (solo si track_quantity = 1) y registrar en Kardex
             foreach ($cart as $item) {
                 $prodId = (int)$item['product_id'];
                 $varId = !empty($item['variant_id']) ? (int)$item['variant_id'] : null;
                 $buyQty = max(1, (int)$item['quantity']);
+                $trackQty = !empty($item['track_quantity']);
 
                 Database::insert('order_items', [
                     'order_id' => $orderId,
                     'product_id' => $prodId,
                     'variant_id' => $varId,
                     'product_name' => $item['name'],
+                    'variant_title' => $item['variant_title'] ?? null,
+                    'sku' => $item['sku'] ?? null,
                     'price' => $item['price'],
                     'quantity' => $buyQty,
                     'total' => $item['price'] * $buyQty
                 ]);
+
+                if (!$trackQty) {
+                    continue;
+                }
 
                 if ($varId) {
                     $curV = Database::fetch("SELECT quantity FROM " . Database::table('product_variants') . " WHERE id = ?", [$varId]);
@@ -893,9 +1060,16 @@ class StoreController {
                 }
             }
 
-            // 4. Incrementar uso de cupón si aplica
-            if (!empty($_SESSION['cart_coupon'])) {
-                Database::query("UPDATE " . Database::table('coupons') . " SET usage_count = usage_count + 1 WHERE code = ?", [$_SESSION['cart_coupon']]);
+            // 4. Incrementar uso de cupón de forma atómica respetando usage_limit
+            if (!empty($appliedCoupon)) {
+                $upd = Database::query(
+                    "UPDATE " . Database::table('coupons') . " SET usage_count = usage_count + 1 WHERE code = ? AND is_active = 1 AND (usage_limit IS NULL OR usage_count < usage_limit)",
+                    [$appliedCoupon]
+                );
+                if ($upd->rowCount() !== 1) {
+                    unset($_SESSION['cart_coupon'], $_SESSION['cart_discount']);
+                    throw new \RuntimeException("El cupón '{$appliedCoupon}' alcanzó su límite máximo de usos.");
+                }
             }
 
             // 5. Registrar primer hito en el historial de seguimiento (Tracking)
@@ -908,11 +1082,19 @@ class StoreController {
             );
 
             $pdo->commit();
-        } catch (\Throwable $e) {
+        } catch (\RuntimeException $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
             $_SESSION['cart_error'] = $e->getMessage();
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/cart');
+            exit;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $cid = \ShopCMS\Core\Security::auditLog('checkout_process_error', ['customer_id' => $customerId, 'code' => (string)$e->getCode()]);
+            $_SESSION['cart_error'] = "No pudimos completar tu pedido en este momento. Intenta nuevamente (Ref: {$cid}).";
             header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/cart');
             exit;
         }
@@ -942,7 +1124,7 @@ class StoreController {
         $order = Database::fetch("SELECT * FROM " . Database::table('orders') . " WHERE order_number = ? OR order_number = ?", [$clean, '#' . $clean]);
         $sameOwner = $order && (
             ((int)($order['customer_id'] ?? 0) === (int)$customer['id'])
-            || (strtolower(trim((string)($order['customer_email'] ?? ''))) === strtolower(trim((string)$customer['email'])))
+            || (empty($order['customer_id']) && strtolower(trim((string)($order['customer_email'] ?? ''))) === strtolower(trim((string)$customer['email'])))
         );
         if (!$order || (!$sameOwner && !\ShopCMS\Core\Auth::isAdmin())) {
             if ($order) {
@@ -1108,6 +1290,12 @@ class StoreController {
             exit;
         }
 
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $_SESSION['auth_error'] = "Por favor ingresa un correo electrónico válido.";
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/register' . $redirQuery);
+            exit;
+        }
+
         $strengthError = $this->validatePasswordStrength($password);
         if ($strengthError !== null) {
             $_SESSION['auth_error'] = $strengthError;
@@ -1210,7 +1398,7 @@ class StoreController {
         // Obtener historial de pedidos con artículos y línea de tiempo (Tracking)
         $orders = Database::fetchAll("
             SELECT * FROM " . Database::table('orders') . " 
-            WHERE customer_id = ? OR LOWER(customer_email) = LOWER(?) 
+            WHERE customer_id = ? OR (customer_id IS NULL AND LOWER(customer_email) = LOWER(?)) 
             ORDER BY id DESC
         ", [$customer['id'], $customer['email']]);
 
@@ -1248,7 +1436,7 @@ class StoreController {
             FROM " . Database::table('reviews') . " r
             INNER JOIN " . Database::table('products') . " p ON r.product_id = p.id
             LEFT JOIN " . Database::table('orders') . " o ON r.order_id = o.id
-            WHERE (r.customer_id = ? OR LOWER(r.customer_email) = LOWER(?)) AND r.status != 'hidden'
+            WHERE (r.customer_id = ? OR (r.customer_id IS NULL AND LOWER(r.customer_email) = LOWER(?))) AND r.status != 'hidden'
             ORDER BY r.id DESC
         ", [(int)$customer['id'], $customer['email']]);
 
@@ -1262,8 +1450,9 @@ class StoreController {
                 ? StorefrontExperience::getOrderDeliveredAt($oid, (string)($revRow['order_updated_at'] ?: $revRow['order_created_at']))
                 : (string)$revRow['created_at'];
             $win = StorefrontExperience::isWithinReviewWindow($deliveredAt, $windowDays);
-            $revRow['can_edit'] = !empty($win['allowed']);
-            $revRow['can_followup'] = !empty($win['allowed']) && trim((string)($revRow['followup_comment'] ?? '')) === '';
+            $isBlockedMod = in_array((string)($revRow['status'] ?? ''), ['rejected', 'hidden'], true);
+            $revRow['can_edit'] = !$isBlockedMod && !empty($win['allowed']);
+            $revRow['can_followup'] = !$isBlockedMod && !empty($win['allowed']) && trim((string)($revRow['followup_comment'] ?? '')) === '';
             $revRow['days_left'] = $win['days_left'];
             if ($oid > 0) {
                 $revByOrderProd[$oid . ':' . $pid] = $revRow;
@@ -1320,7 +1509,7 @@ class StoreController {
         $orderId = (int)$id;
         $order = Database::fetch("
             SELECT * FROM " . Database::table('orders') . " 
-            WHERE id = ? AND (customer_id = ? OR LOWER(customer_email) = LOWER(?))
+            WHERE id = ? AND (customer_id = ? OR (customer_id IS NULL AND LOWER(customer_email) = LOWER(?)))
         ", [$orderId, (int)$customer['id'], $customer['email']]);
 
         if (!$order) {
@@ -1384,7 +1573,7 @@ class StoreController {
         $order = Database::fetch("SELECT * FROM " . Database::table('orders') . " WHERE order_number = ? OR order_number = ?", [$clean, '#' . $clean]);
         $sameOwner = $order && (
             ((int)($order['customer_id'] ?? 0) === (int)$customer['id'])
-            || (strtolower(trim((string)($order['customer_email'] ?? ''))) === strtolower(trim((string)$customer['email'])))
+            || (empty($order['customer_id']) && strtolower(trim((string)($order['customer_email'] ?? ''))) === strtolower(trim((string)$customer['email'])))
         );
         if (!$order || (!$sameOwner && !\ShopCMS\Core\Auth::isAdmin())) {
             if ($order) {
@@ -1415,7 +1604,7 @@ class StoreController {
         $orderId = (int)$id;
         $order = Database::fetch("
             SELECT * FROM " . Database::table('orders') . "
-            WHERE id = ? AND (customer_id = ? OR LOWER(customer_email) = LOWER(?))
+            WHERE id = ? AND (customer_id = ? OR (customer_id IS NULL AND LOWER(customer_email) = LOWER(?)))
         ", [$orderId, (int)$customer['id'], $customer['email']]);
 
         $baseUrl = defined('APP_URL') ? APP_URL : '';
@@ -1495,12 +1684,12 @@ class StoreController {
             FROM " . Database::table('reviews') . " r
             LEFT JOIN " . Database::table('orders') . " o ON r.order_id = o.id
             WHERE r.id = ?
-              AND (r.customer_id = ? OR LOWER(r.customer_email) = LOWER(?))
-              AND r.status != 'hidden'
+              AND (r.customer_id = ? OR (r.customer_id IS NULL AND LOWER(r.customer_email) = LOWER(?)))
+              AND r.status NOT IN ('hidden', 'rejected')
         ", [$reviewId, (int)$customer['id'], (string)$customer['email']]);
 
         if (!$review) {
-            return ['ok' => false, 'error' => 'No se encontró la reseña solicitada en tu cuenta.', 'review' => null];
+            return ['ok' => false, 'error' => 'No se encontró la reseña solicitada o fue bloqueada por moderación.', 'review' => null];
         }
 
         $windowDays = StorefrontExperience::getReviewsWindowDays();
@@ -1520,7 +1709,7 @@ class StoreController {
         return ['ok' => true, 'error' => null, 'review' => $review];
     }
 
-    public function submitVerifiedReview(): void {
+    public function submitVerifiedReview(?string $slug = null): void {
         if (!\ShopCMS\Core\Auth::isCustomer()) {
             $_SESSION['flash_error'] = "Debes iniciar sesión para publicar una reseña.";
             header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/login');
@@ -1532,6 +1721,12 @@ class StoreController {
         $customerId = (int)$customer['id'];
         $customerEmail = (string)$customer['email'];
         $productId = (int)($_POST['product_id'] ?? 0);
+        if ($productId <= 0 && $slug !== null && trim($slug) !== '') {
+            $slugRow = Database::fetch("SELECT id FROM " . Database::table('products') . " WHERE slug = ? LIMIT 1", [trim($slug)]);
+            if ($slugRow) {
+                $productId = (int)$slugRow['id'];
+            }
+        }
         $requestedOrderId = (int)($_POST['order_id'] ?? 0);
         $rating = max(1, min(5, (int)($_POST['rating'] ?? 5)));
         $comment = trim((string)($_POST['comment'] ?? ''));
@@ -1558,7 +1753,7 @@ class StoreController {
                     FROM " . Database::table('orders') . " o
                     INNER JOIN " . Database::table('order_items') . " oi ON oi.order_id = o.id
                     WHERE o.id = ? AND oi.product_id = ?
-                      AND (o.customer_id = ? OR LOWER(o.customer_email) = LOWER(?))
+                      AND (o.customer_id = ? OR (o.customer_id IS NULL AND LOWER(o.customer_email) = LOWER(?)))
                     LIMIT 1
                 ", [$requestedOrderId, $productId, $customerId, $customerEmail]);
                 if (!$existingOrder) {
@@ -1643,7 +1838,6 @@ class StoreController {
         $autoApprove = Settings::getBool('reviews_auto_approve', true);
         Database::update('reviews', [
             'rating' => $rating,
-            'title' => null,
             'comment' => $comment,
             'status' => $autoApprove ? 'approved' : 'pending',
             'updated_at' => date('Y-m-d H:i:s'),
@@ -1732,7 +1926,7 @@ class StoreController {
                 'stock' => (int)$r['quantity'],
                 'quantity' => (int)$r['quantity'],
                 'short_desc' => $r['short_description'] ?? '',
-                'image' => !empty($r['featured_image']) ? ($baseUrl . '/' . ltrim($r['featured_image'], '/')) : '',
+                'image' => !empty($r['featured_image']) ? ThemeManager::resolveImageUrl((string)$r['featured_image'], $baseUrl) : '',
                 'url' => $baseUrl . '/product/' . $r['slug'],
             ];
         }
@@ -1747,13 +1941,19 @@ class StoreController {
 
     public function pluginWishlistProducts(): void {
         header('Content-Type: application/json; charset=utf-8');
-        if (!\ShopCMS\Core\Auth::isCustomer()) {
+        $rawIds = trim((string)($_GET['ids'] ?? ''));
+        $ids = array_slice(
+            array_values(array_unique(array_filter(array_map('intval', explode(',', $rawIds)), fn($n) => $n > 0))),
+            0,
+            50
+        );
+        // Permitir consulta pública de solo lectura cuando se abre un enlace compartido (?ids=...),
+        // exigiendo login si se accede al endpoint privado sin parámetros.
+        if (!\ShopCMS\Core\Auth::isCustomer() && empty($ids)) {
             http_response_code(401);
             echo json_encode(['ok' => false, 'require_login' => true, 'error' => 'Debes iniciar sesión para acceder a la lista de deseos.']);
             exit;
         }
-        $rawIds = trim((string)($_GET['ids'] ?? ''));
-        $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $rawIds)), fn($n) => $n > 0)));
         echo json_encode(['ok' => true, 'products' => $this->fetchActiveProductsSummary($ids)]);
         exit;
     }
@@ -2007,6 +2207,15 @@ class StoreController {
             exit;
         }
 
+        $lock = \ShopCMS\Core\Security::checkLoginLockout('forgot_password', $email);
+        if ($lock['locked']) {
+            http_response_code(429);
+            $_SESSION['forgot_error'] = 'Demasiadas solicitudes de recuperación. Intenta nuevamente en ' . \ShopCMS\Core\Security::formatWaitTime($lock['remaining_seconds']) . '.';
+            header('Location: ' . $baseUrl . '/forgot-password');
+            exit;
+        }
+        \ShopCMS\Core\Security::recordFailedLogin('forgot_password', $email);
+
         $user = Database::fetch(
             "SELECT id, name, email, role, is_active FROM " . Database::table('users') . " WHERE LOWER(email) = ? LIMIT 1",
             [$email]
@@ -2027,10 +2236,8 @@ class StoreController {
                 'expires_at' => $expiresAt,
             ]);
 
-            $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-            $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
             $resetPath = $baseUrl . '/reset-password?token=' . urlencode($token);
-            $fullUrl = str_starts_with($resetPath, 'http') ? $resetPath : ($scheme . '://' . $host . $resetPath);
+            $fullUrl = preg_match('#^https?://#i', $resetPath) ? $resetPath : ('http://localhost' . $resetPath);
 
             $storeTitle = Settings::get('store_name', 'ShopCMS');
             @mail(
@@ -2039,8 +2246,12 @@ class StoreController {
                 "Hola {$user['name']},\n\nSolicitaste restablecer tu contraseña. Usa el siguiente enlace (válido por 30 minutos):\n{$fullUrl}\n\nSi no solicitaste este cambio, ignora este mensaje."
             );
 
-            $isLocalHost = in_array(strtolower((string)parse_url('http://' . $host, PHP_URL_HOST)), ['localhost', '127.0.0.1'], true);
-            $isLocalDev = (defined('APP_ENV') && APP_ENV === 'development') && $isLocalHost;
+            // Nunca confiar en HTTP_HOST del cliente: verificar APP_URL configurada y conexión local loopback
+            $configuredHost = strtolower((string)(parse_url($baseUrl, PHP_URL_HOST) ?: ''));
+            $remoteAddr = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+            $isLocalApp = in_array($configuredHost, ['localhost', '127.0.0.1'], true);
+            $isLoopbackClient = in_array($remoteAddr, ['127.0.0.1', '::1'], true);
+            $isLocalDev = (defined('APP_ENV') && APP_ENV === 'development') && $isLocalApp && $isLoopbackClient;
             if ($isLocalDev) {
                 $_SESSION['forgot_dev_link'] = $resetPath;
             }

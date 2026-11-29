@@ -158,7 +158,7 @@ class SeoHelper {
         echo "    <meta name=\"twitter:title\" content=\"" . htmlspecialchars($m['title'], ENT_QUOTES, 'UTF-8') . "\">\n";
         echo "    <meta name=\"twitter:description\" content=\"" . htmlspecialchars($m['description'], ENT_QUOTES, 'UTF-8') . "\">\n";
         if (!empty($m['json_ld'])) {
-            $json = json_encode($m['json_ld'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $json = json_encode($m['json_ld'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
             if ($json !== false) {
                 echo "    <script type=\"application/ld+json\">{$json}</script>\n";
             }

@@ -63,7 +63,7 @@ ob_start(); ?>
                         <div class="card-img-wrap">
                             <span class="product-badge-fresh">Garantizado</span>
                             <?php if (!empty($prod['featured_image'])): ?>
-                                <img src="<?= $baseUrl ?>/<?= htmlspecialchars($prod['featured_image']) ?>" alt="<?= htmlspecialchars($prod['name']) ?>">
+                                <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$prod['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($prod['name']) ?>">
                             <?php else: ?>
                                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>

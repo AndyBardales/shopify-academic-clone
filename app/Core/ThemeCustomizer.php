@@ -602,8 +602,10 @@ class ThemeCustomizer {
                 padding-top: var(--scms-hero-pad-y) !important;
                 padding-bottom: var(--scms-hero-pad-y) !important;
                 text-align: var(--scms-hero-align) !important;
-                <?php if ($resolvedHeroImg !== ''): ?>
-                background-image: linear-gradient(rgba(0,0,0,0.42), rgba(0,0,0,0.42)), url('<?= htmlspecialchars($resolvedHeroImg) ?>') !important;
+                <?php if ($resolvedHeroImg !== ''):
+                    $safeCssHeroImg = str_replace(["'", '"', '(', ')', "\r", "\n"], '', $resolvedHeroImg);
+                ?>
+                background-image: linear-gradient(rgba(0,0,0,0.42), rgba(0,0,0,0.42)), url('<?= htmlspecialchars($safeCssHeroImg, ENT_QUOTES, 'UTF-8') ?>') !important;
                 background-size: cover !important;
                 background-position: center !important;
                 <?php endif; ?>
@@ -799,17 +801,64 @@ class ThemeCustomizer {
             </section>
             <?php
         } elseif ($type === 'newsletter') {
+            $subscribeEndpoint = rtrim($baseUrl, '/') . '/newsletter/subscribe';
             ?>
             <section <?= $attr ?> style="background: <?= $bg ?>; color: <?= $fg ?>; padding: <?= $padY ?>px 20px; margin: 24px 0; border-radius: var(--scms-radius, 10px); text-align: center;">
                 <div class="container" style="max-width: 620px;">
                     <h3 style="font-size: 22px; font-weight: 700; margin-bottom: 6px;" data-theme-field="title"><?= htmlspecialchars($sec['title'] ?? '') ?></h3>
                     <p style="font-size: 14px; opacity: 0.88; margin-bottom: 18px;" data-theme-field="body"><?= htmlspecialchars($sec['body'] ?? '') ?></p>
-                    <form onsubmit="event.preventDefault(); this.querySelector('.nl-ok').style.display='block';" style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
-                        <input type="email" required placeholder="<?= htmlspecialchars($sec['placeholder'] ?? 'Tu correo') ?>" style="flex: 1; min-width: 220px; padding: 11px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); font-size: 14px;">
+                    <form data-newsletter-source="section" onsubmit="return scmsSubmitNewsletterBlock(event, this, <?= htmlspecialchars(json_encode($subscribeEndpoint, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8') ?>);" style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
+                        <?= Security::csrfField() ?>
+                        <input type="email" name="email" required placeholder="<?= htmlspecialchars($sec['placeholder'] ?? 'Tu correo') ?>" style="flex: 1; min-width: 220px; padding: 11px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); font-size: 14px;">
                         <button type="submit" style="background: var(--color-primary, #008060); color: #FFFFFF; border: none; padding: 11px 22px; border-radius: 8px; font-weight: 700; cursor: pointer;" data-theme-field="cta_text"><?= htmlspecialchars($sec['cta_text'] ?? 'Suscribirme') ?></button>
-                        <div class="nl-ok" style="display: none; width: 100%; font-size: 12.5px; margin-top: 8px; color: #A7F3D0;">¡Gracias por suscribirte!</div>
+                        <div class="nl-ok scms-fnl-msg" style="display: none; width: 100%; font-size: 12.5px; margin-top: 8px; color: #A7F3D0; font-weight: 600;"></div>
                     </form>
                 </div>
+                <script>
+                if (typeof window.scmsSubmitNewsletterBlock !== 'function') {
+                    window.scmsSubmitNewsletterBlock = function(ev, form, endpoint) {
+                        if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+                        if (!form) return false;
+                        if (typeof window.scmsSubmitFooterNewsletter === 'function') {
+                            return window.scmsSubmitFooterNewsletter(ev, form);
+                        }
+                        var emailInp = form.querySelector('input[type="email"]');
+                        var btn = form.querySelector('button[type="submit"]');
+                        var msg = form.querySelector('.scms-fnl-msg');
+                        var email = emailInp ? emailInp.value.trim() : '';
+                        if (!email) return false;
+                        if (btn) btn.disabled = true;
+                        (async function() {
+                            try {
+                                var meta = document.querySelector('meta[name="csrf-token"]');
+                                var headers = { 'Content-Type': 'application/json' };
+                                if (meta && meta.getAttribute('content')) headers['X-CSRF-Token'] = meta.getAttribute('content');
+                                var res = await fetch(endpoint, {
+                                    method: 'POST',
+                                    headers: headers,
+                                    body: JSON.stringify({ email: email, source: form.getAttribute('data-newsletter-source') || 'section' })
+                                });
+                                var data = await res.json();
+                                if (msg) {
+                                    msg.textContent = (data && data.message) ? data.message : (res.ok ? '¡Suscripción registrada!' : 'No se pudo registrar.');
+                                    msg.style.color = (data && data.ok) ? '#10B981' : '#EF4444';
+                                    msg.style.display = 'block';
+                                }
+                                if (data && data.ok && !data.duplicate && emailInp) form.reset();
+                            } catch (e) {
+                                if (msg) {
+                                    msg.textContent = 'Error de conexión al suscribirte. Intenta nuevamente.';
+                                    msg.style.color = '#EF4444';
+                                    msg.style.display = 'block';
+                                }
+                            } finally {
+                                if (btn) btn.disabled = false;
+                            }
+                        })();
+                        return false;
+                    };
+                }
+                </script>
             </section>
             <?php
         } elseif ($type === 'media_text') {
@@ -963,12 +1012,19 @@ class ThemeCustomizer {
             }
         }
 
+        $safeHttpUrl = static function (string $url): string {
+            $u = trim($url);
+            if ($u === '' || !preg_match('#^https?://#i', $u)) {
+                return '';
+            }
+            return filter_var($u, FILTER_VALIDATE_URL) ? $u : '';
+        };
         $storePhone = trim(Settings::get('store_phone', ''));
         $storeEmail = trim(Settings::get('store_email', ''));
         $storeAddress = trim(Settings::get('store_address', ''));
-        $ig = trim(Settings::get('social_instagram', ''));
-        $fb = trim(Settings::get('social_facebook', ''));
-        $tt = trim(Settings::get('social_tiktok', ''));
+        $ig = $safeHttpUrl(Settings::get('social_instagram', ''));
+        $fb = $safeHttpUrl(Settings::get('social_facebook', ''));
+        $tt = $safeHttpUrl(Settings::get('social_tiktok', ''));
 
         $rawCopy = (string)($f['copyright_text'] ?? '© {year} {store}. Todos los derechos reservados.');
         $copyrightRendered = str_replace(['{year}', '{store}'], [date('Y'), $brandName], $rawCopy);
@@ -1071,10 +1127,11 @@ class ThemeCustomizer {
                                         if (meta && meta.getAttribute('content')) {
                                             headers['X-CSRF-Token'] = meta.getAttribute('content');
                                         }
-                                        var res = await fetch(<?= json_encode(rtrim($baseUrl, '/') . '/newsletter/subscribe') ?>, {
+                                        var nlSource = form.getAttribute('data-newsletter-source') || 'footer';
+                                        var res = await fetch(<?= json_encode(rtrim($baseUrl, '/') . '/newsletter/subscribe', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) ?>, {
                                             method: 'POST',
                                             headers: headers,
-                                            body: JSON.stringify({ email: email, source: 'footer' })
+                                            body: JSON.stringify({ email: email, source: nlSource })
                                         });
                                         var data = await res.json();
                                         if (msg) {

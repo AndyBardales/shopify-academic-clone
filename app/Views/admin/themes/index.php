@@ -68,6 +68,7 @@
     <div class="card-header"><h2 class="card-title">Instalar Nueva Plantilla desde Archivo .ZIP</h2></div>
     <div class="card-body">
         <form method="POST" action="<?= $baseUrl ?>/admin/themes/upload" enctype="multipart/form-data" style="display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap;">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
             <div class="form-group" style="flex: 1; min-width: 260px; margin-bottom: 0;">
                 <label for="theme_zip">Selecciona un archivo comprimido (.zip) con <code>theme.json</code></label>
                 <input type="file" id="theme_zip" name="theme_zip" class="form-control" accept=".zip" required>

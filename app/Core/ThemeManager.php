@@ -7,10 +7,32 @@ use Exception;
 class ThemeManager {
     private static ?string $activeTheme = null;
 
+    public static function isValidSlug(string $slug): bool {
+        return (bool)preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/i', $slug);
+    }
+
+    private static function resolveContainedThemeDir(string $slug): ?string {
+        if (!self::isValidSlug($slug)) {
+            return null;
+        }
+        $baseReal = realpath(dirname(__DIR__, 2) . '/themes');
+        if ($baseReal === false) {
+            return null;
+        }
+        $resolved = realpath($baseReal . DIRECTORY_SEPARATOR . $slug);
+        if ($resolved === false || !is_dir($resolved)) {
+            return null;
+        }
+        if (!str_starts_with($resolved, $baseReal . DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+        return $resolved;
+    }
+
     public static function getActiveTheme(): string {
         if (!empty($_GET['preview_theme']) && Auth::isAdmin()) {
-            $preview = preg_replace('/[^a-zA-Z0-9\-_]/', '', (string)$_GET['preview_theme']);
-            if ($preview !== '' && is_dir(dirname(__DIR__, 2) . '/themes/' . $preview)) {
+            $preview = (string)$_GET['preview_theme'];
+            if (self::resolveContainedThemeDir($preview) !== null) {
                 return $preview;
             }
         }
@@ -18,7 +40,8 @@ class ThemeManager {
         if (self::$activeTheme === null) {
             try {
                 $setting = Database::fetch("SELECT setting_value FROM " . Database::table('settings') . " WHERE setting_key = 'active_theme'");
-                self::$activeTheme = $setting['setting_value'] ?? 'minimal-shop';
+                $candidate = (string)($setting['setting_value'] ?? 'minimal-shop');
+                self::$activeTheme = self::isValidSlug($candidate) ? $candidate : 'minimal-shop';
             } catch (Exception $e) {
                 self::$activeTheme = 'minimal-shop';
             }
@@ -27,6 +50,9 @@ class ThemeManager {
     }
 
     public static function setActiveTheme(string $themeSlug): bool {
+        if (self::resolveContainedThemeDir($themeSlug) === null) {
+            throw new Exception("El tema solicitado no es válido o no existe en disco.");
+        }
         Database::update('settings', ['setting_value' => $themeSlug], "setting_key = 'active_theme'");
         Database::update('themes', ['is_active' => 0], "1=1");
         Database::update('themes', ['is_active' => 1], "slug = :slug", ['slug' => $themeSlug]);
@@ -44,6 +70,7 @@ class ThemeManager {
             $activeSlug = self::getActiveTheme();
 
             foreach ($folders as $folder) {
+                if (!self::isValidSlug($folder)) continue;
                 $themePath = $themesDir . '/' . $folder;
                 if (!is_dir($themePath)) continue;
 
@@ -51,7 +78,11 @@ class ThemeManager {
                 if (file_exists($metaFile)) {
                     $json = @json_decode(file_get_contents($metaFile), true);
                     if ($json && !empty($json['name'])) {
-                        $slug = $json['slug'] ?? $folder;
+                        $rawSlug = (string)($json['slug'] ?? $folder);
+                        $slug = self::isValidSlug($rawSlug) ? $rawSlug : $folder;
+                        if ($slug !== $folder && !is_dir($themesDir . '/' . $slug)) {
+                            $slug = $folder;
+                        }
                         try {
                             $existing = Database::fetch("SELECT id FROM " . Database::table('themes') . " WHERE slug = ?", [$slug]);
                             if (!$existing) {
@@ -118,19 +149,24 @@ class ThemeManager {
             throw new Exception("No se pudo abrir ni procesar el archivo ZIP de la plantilla.");
         }
 
-        // Buscar theme.json dentro del archivo zip
+        // Buscar theme.json dentro del archivo zip (ignorando metadatos macOS)
         $themeJsonIndex = -1;
+        $originalRootFolder = '';
         $themeSlug = '';
         $hasSubfolder = false;
 
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $stat = $zip->statIndex($i);
-            $entryName = $stat['name'];
+            $entryName = str_replace('\\', '/', (string)$stat['name']);
+            if (str_starts_with($entryName, '__MACOSX/') || basename($entryName) === '.DS_Store') {
+                continue;
+            }
 
             if (basename($entryName) === 'theme.json') {
                 $themeJsonIndex = $i;
                 $parts = explode('/', trim($entryName, '/'));
                 if (count($parts) > 1) {
+                    $originalRootFolder = $parts[0];
                     $themeSlug = $parts[0];
                     $hasSubfolder = true;
                 }
@@ -162,19 +198,36 @@ class ThemeManager {
         }
 
         // Validación anti-Zip-Slip: comprobar todas las rutas antes de extraer
+        $safeEntries = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $entry = str_replace('\\', '/', (string)$zip->getNameIndex($i));
-            if ($entry === '' || str_contains($entry, "\0") || str_starts_with($entry, '/') || preg_match('/^[a-zA-Z]:/', $entry) || preg_match('#(^|/)\.\.(/|$)#', $entry)) {
+            if ($entry === '' || str_starts_with($entry, '__MACOSX/') || basename($entry) === '.DS_Store') {
+                continue;
+            }
+            if (str_contains($entry, "\0") || str_starts_with($entry, '/') || preg_match('/^[a-zA-Z]:/', $entry) || preg_match('#(^|/)\.\.(/|$)#', $entry)) {
                 $zip->close();
                 throw new Exception("El archivo ZIP contiene rutas no seguras y fue rechazado por seguridad.");
             }
             if ($hasSubfolder) {
-                $topSeg = explode('/', ltrim($entry, '/'))[0] ?? '';
-                if ($topSeg !== '' && $topSeg !== $themeSlug) {
+                $trimmed = ltrim($entry, '/');
+                $parts = explode('/', $trimmed, 2);
+                $topSeg = $parts[0] ?? '';
+                if ($topSeg !== '' && strtolower($topSeg) !== strtolower($originalRootFolder)) {
                     $zip->close();
                     throw new Exception("El archivo ZIP intenta extraer archivos fuera de la carpeta del tema '{$themeSlug}'.");
                 }
+                $relPath = $parts[1] ?? '';
+            } else {
+                $relPath = ltrim($entry, '/');
             }
+            if ($relPath === '') {
+                continue;
+            }
+            $safeEntries[] = [
+                'index' => $i,
+                'is_dir' => str_ends_with($entry, '/'),
+                'rel' => $relPath,
+            ];
         }
 
         $themesBaseDir = dirname(__DIR__, 2) . '/themes';
@@ -184,11 +237,28 @@ class ThemeManager {
             mkdir($targetDir, 0755, true);
         }
 
-        // Extraer archivos validados
-        if ($hasSubfolder) {
-            $zip->extractTo($themesBaseDir);
-        } else {
-            $zip->extractTo($targetDir);
+        // Extraer cada entrada validada de forma segura dentro de $targetDir
+        foreach ($safeEntries as $item) {
+            $destPath = $targetDir . '/' . $item['rel'];
+            if ($item['is_dir']) {
+                if (!is_dir($destPath)) {
+                    mkdir($destPath, 0755, true);
+                }
+                continue;
+            }
+            $parentDir = dirname($destPath);
+            if (!is_dir($parentDir)) {
+                mkdir($parentDir, 0755, true);
+            }
+            $stream = $zip->getStream($zip->getNameIndex($item['index']));
+            if ($stream !== false) {
+                $out = fopen($destPath, 'wb');
+                if ($out !== false) {
+                    stream_copy_to_stream($stream, $out);
+                    fclose($out);
+                }
+                fclose($stream);
+            }
         }
         $zip->close();
 
@@ -224,6 +294,10 @@ class ThemeManager {
      * Eliminar plantilla (no se permite borrar la activa ni la predeterminada minimal-shop)
      */
     public static function delete(string $slug): bool {
+        if (!self::isValidSlug($slug)) {
+            throw new Exception("Identificador de plantilla inválido.");
+        }
+
         if ($slug === 'minimal-shop') {
             throw new Exception("No es posible eliminar el tema base predeterminado (Minimal Shop).");
         }
@@ -234,8 +308,8 @@ class ThemeManager {
 
         Database::delete('themes', "slug = ?", [$slug]);
 
-        $dir = dirname(__DIR__, 2) . '/themes/' . $slug;
-        if (is_dir($dir)) {
+        $dir = self::resolveContainedThemeDir($slug);
+        if ($dir !== null) {
             self::deleteDirectory($dir);
         }
         return true;
@@ -301,10 +375,17 @@ class ThemeManager {
         if (!file_exists($headerFile)) {
             $headerFile = dirname(__DIR__, 2) . '/themes/minimal-shop/views/header.php';
         }
+        ob_start();
         require $headerFile;
-        echo Security::csrfMetaTag() . PHP_EOL;
-        echo '<link rel="stylesheet" href="' . $baseUrl . '/assets/css/shopcms-guard.css?v=20261123f">' . PHP_EOL;
-        echo ThemeCustomizer::renderGlobalStyleTag($theme) . PHP_EOL;
+        $headerHtml = (string)ob_get_clean();
+        $headInject = Security::csrfMetaTag() . PHP_EOL
+            . '<link rel="stylesheet" href="' . htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') . '/assets/css/shopcms-guard.css?v=20261129a">' . PHP_EOL
+            . ThemeCustomizer::renderGlobalStyleTag($theme) . PHP_EOL;
+        if (stripos($headerHtml, '</head>') !== false) {
+            echo preg_replace('/<\/head>/i', str_replace(['\\', '$'], ['\\\\', '\\$'], $headInject) . '</head>', $headerHtml, 1);
+        } else {
+            echo $headerHtml . $headInject;
+        }
 
         if (Settings::getBool('maintenance_mode', false) && Auth::isAdmin() && !ThemeCustomizer::isEditorPreview()) {
             echo '<div style="background:#FEF3C7; color:#92400E; border-bottom:1px solid #FDE68A; padding:8px 16px; text-align:center; font-size:12.5px; font-weight:600;">';
@@ -360,7 +441,7 @@ class ThemeManager {
             echo StorefrontExperience::renderProductSideBasket($baseUrl) . PHP_EOL;
         }
 
-        echo '<script src="' . $baseUrl . '/assets/js/shopcms-guard.js?v=20261128b"></script>' . PHP_EOL;
+        echo '<script src="' . htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8') . '/assets/js/shopcms-guard.js?v=20261129a"></script>' . PHP_EOL;
         echo ThemeCustomizer::renderEditorBridgeScript($theme) . PHP_EOL;
         require $footerFile;
     }
@@ -541,7 +622,7 @@ class ThemeManager {
 
             <script>
             (function() {
-                var slides = <?= json_encode(array_column($slides, 'src'), JSON_UNESCAPED_SLASHES) ?>;
+                var slides = <?= json_encode(array_column($slides, 'src'), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
                 var curIdx = <?= (int)$activeIdx ?>;
 
                 function applyGalleryUI(idx, silent) {

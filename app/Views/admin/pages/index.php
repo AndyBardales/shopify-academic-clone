@@ -28,6 +28,7 @@
             </div>
             <div class="card-body">
                 <form method="POST" action="<?= !empty($editingPage) ? ($baseUrl . '/admin/pages/update/' . (int)$editingPage['id']) : ($baseUrl . '/admin/pages/store') ?>">
+    <?= \ShopCMS\Core\Security::csrfField() ?>
                     <div class="form-row">
                         <div class="form-group">
                             <label for="page_title">Título de la Página *</label>
