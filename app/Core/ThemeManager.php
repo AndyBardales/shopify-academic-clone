@@ -360,7 +360,7 @@ class ThemeManager {
             echo StorefrontExperience::renderProductSideBasket($baseUrl) . PHP_EOL;
         }
 
-        echo '<script src="' . $baseUrl . '/assets/js/shopcms-guard.js?v=20261128a"></script>' . PHP_EOL;
+        echo '<script src="' . $baseUrl . '/assets/js/shopcms-guard.js?v=20261128b"></script>' . PHP_EOL;
         echo ThemeCustomizer::renderEditorBridgeScript($theme) . PHP_EOL;
         require $footerFile;
     }

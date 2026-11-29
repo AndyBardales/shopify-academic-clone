@@ -82,6 +82,7 @@ class Auth {
     // AUTENTICACIÓN DE CLIENTES (STOREFRONT)
     // ==========================================
     private static ?bool $customerActiveCache = null;
+    private static bool $loggingOut = false;
 
     public static function isCustomer(): bool {
         self::init();
@@ -92,9 +93,9 @@ class Auth {
             try {
                 $row = Database::fetch("SELECT is_active FROM " . Database::table('users') . " WHERE id = ?", [(int)$_SESSION['customer_id']]);
                 if ($row && isset($row['is_active']) && (int)$row['is_active'] === 0) {
-                    self::customerLogout();
-                    $_SESSION['auth_error'] = "Tu cuenta ha sido deshabilitada por el administrador de la tienda.";
                     self::$customerActiveCache = false;
+                    self::customerLogout(false);
+                    $_SESSION['auth_error'] = "Tu cuenta ha sido deshabilitada por el administrador de la tienda.";
                     return false;
                 }
                 self::$customerActiveCache = true;
@@ -244,28 +245,38 @@ class Auth {
         }
     }
 
-    public static function customerLogout(): void {
+    public static function customerLogout(bool $saveCart = true): void {
         self::init();
-        $cid = (int)($_SESSION['customer_id'] ?? 0);
-        self::saveCustomerCart();
-        self::$customerActiveCache = null;
-        unset(
-            $_SESSION['customer_id'],
-            $_SESSION['customer_name'],
-            $_SESSION['customer_email'],
-            $_SESSION['customer_phone'],
-            $_SESSION['customer_address'],
-            $_SESSION['cart'],
-            $_SESSION['cart_discount'],
-            $_SESSION['cart_coupon'],
-            $_SESSION['cart_owner_id'],
-            $_SESSION['cart_error'],
-            $_SESSION['checkout_notice']
-        );
-        if ($cid > 0) {
-            Security::auditLog('customer_logout', ['customer_id' => $cid]);
+        if (self::$loggingOut) {
+            return;
         }
-        @session_regenerate_id(true);
+        self::$loggingOut = true;
+        try {
+            $cid = (int)($_SESSION['customer_id'] ?? 0);
+            if ($saveCart && self::$customerActiveCache !== false && $cid > 0) {
+                self::saveCustomerCart();
+            }
+            self::$customerActiveCache = null;
+            unset(
+                $_SESSION['customer_id'],
+                $_SESSION['customer_name'],
+                $_SESSION['customer_email'],
+                $_SESSION['customer_phone'],
+                $_SESSION['customer_address'],
+                $_SESSION['cart'],
+                $_SESSION['cart_discount'],
+                $_SESSION['cart_coupon'],
+                $_SESSION['cart_owner_id'],
+                $_SESSION['cart_error'],
+                $_SESSION['checkout_notice']
+            );
+            if ($cid > 0) {
+                Security::auditLog('customer_logout', ['customer_id' => $cid]);
+            }
+            @session_regenerate_id(true);
+        } finally {
+            self::$loggingOut = false;
+        }
     }
 
     /**

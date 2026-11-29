@@ -281,6 +281,9 @@
             customDesc = 'Subiendo y extrayendo paquete en el servidor. Por favor espere.';
         }
 
+        if (form === activeDirtyForm) {
+            isSubmitting = true;
+        }
         lockUI(customTitle, customDesc);
     }, true);
 
@@ -589,7 +592,13 @@
                 if (e.target.closest('#shopcms-contextual-savebar')) {
                     return;
                 }
-                if (activeDirtyForm && (e.target.closest('form') === activeDirtyForm || activeDirtyForm.contains(e.target))) {
+                const clickedCtrl = e.target.closest('button, input, select, textarea');
+                const associatedForm = clickedCtrl && clickedCtrl.form ? clickedCtrl.form : null;
+                if (activeDirtyForm && (
+                    e.target.closest('form') === activeDirtyForm
+                    || activeDirtyForm.contains(e.target)
+                    || associatedForm === activeDirtyForm
+                )) {
                     return;
                 }
                 const clickedLink = e.target.closest('a') || e.target.closest('button') || e.target.closest('.nav-item') || e.target.closest('.polaris-sidebar');
