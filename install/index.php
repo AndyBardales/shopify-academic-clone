@@ -236,7 +236,72 @@ foreach ($requirements as $req) {
 }
 
 // =========================================================================
-// PASO 2: Procesar Conexión y Creación de BD
+// VALIDACIONES DE SEGURIDAD DEL INSTALADOR (BD Y CONTRASEÑA)
+// =========================================================================
+function validateInstallerDatabaseTarget(PDO $pdo, string $safeDbName, string $safePrefix): array {
+    $reserved = ['information_schema', 'mysql', 'performance_schema', 'sys', 'phpmyadmin'];
+    if (in_array(strtolower($safeDbName), $reserved, true)) {
+        throw new Exception("El nombre '{$safeDbName}' corresponde a una base de datos reservada del sistema MySQL. Elige otro nombre (por ejemplo: shopcms_db).");
+    }
+
+    $schemaStmt = $pdo->prepare("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ?");
+    $schemaStmt->execute([$safeDbName]);
+    $exists = (bool)$schemaStmt->fetchColumn();
+
+    if (!$exists) {
+        return ['exists' => false, 'tables' => []];
+    }
+
+    $tblStmt = $pdo->prepare("SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME ASC");
+    $tblStmt->execute([$safeDbName]);
+    $tables = $tblStmt->fetchAll(PDO::FETCH_COLUMN) ?: [];
+
+    if (!empty($tables)) {
+        $count = count($tables);
+        $sampleList = implode(', ', array_slice($tables, 0, 4)) . ($count > 4 ? '...' : '');
+        $hasShopTables = false;
+        foreach ($tables as $tName) {
+            if ($safePrefix !== '' && str_starts_with((string)$tName, $safePrefix)) {
+                $hasShopTables = true;
+                break;
+            }
+        }
+        if ($hasShopTables) {
+            throw new Exception(
+                "La base de datos '{$safeDbName}' ya existe y contiene {$count} tabla(s) de una instalación previa de ShopCMS ({$sampleList}). "
+                . "Por seguridad, el instalador no sobrescribe datos existentes. Usa un nombre nuevo (ej. {$safeDbName}_2) o vacíala manualmente desde phpMyAdmin."
+            );
+        }
+        throw new Exception(
+            "La base de datos '{$safeDbName}' ya existe en MySQL y contiene {$count} tabla(s) con otros datos ({$sampleList}). "
+            . "Por seguridad, no se permite instalar ShopCMS sobre una base de datos con contenido de otro proyecto. Escribe un nombre diferente o selecciona una base de datos vacía."
+        );
+    }
+
+    return ['exists' => true, 'tables' => []];
+}
+
+function validateStrongAdminPassword(string $password): ?string {
+    if (strlen($password) < 8) {
+        return 'La contraseña debe tener al menos 8 caracteres.';
+    }
+    if (!preg_match('/[A-Z]/', $password)) {
+        return 'La contraseña debe incluir al menos una letra mayúscula (A-Z).';
+    }
+    if (!preg_match('/[a-z]/', $password)) {
+        return 'La contraseña debe incluir al menos una letra minúscula (a-z).';
+    }
+    if (!preg_match('/[0-9]/', $password)) {
+        return 'La contraseña debe incluir al menos un número (0-9).';
+    }
+    if (!preg_match('/[^A-Za-z0-9]/', $password)) {
+        return 'La contraseña debe incluir al menos un carácter especial (ej. ! @ # $ % . _ -).';
+    }
+    return null;
+}
+
+// =========================================================================
+// PASO 2: Procesar Conexión y Verificación de BD
 // =========================================================================
 if ($step === 2 && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $dbHost = trim($_POST['db_host'] ?? 'localhost');
@@ -248,6 +313,10 @@ if ($step === 2 && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (empty($dbHost) || empty($dbName) || empty($dbUser)) {
         $error = 'Por favor completa todos los campos requeridos de la base de datos.';
+    } elseif (!preg_match('/^[a-zA-Z0-9_]{1,64}$/', $dbName)) {
+        $error = 'El nombre de la base de datos solo puede contener letras, números y guion bajo (_), sin espacios ni símbolos.';
+    } elseif (!preg_match('/^[a-zA-Z0-9_]{1,20}$/', $dbPrefix)) {
+        $error = 'El prefijo de tablas solo puede contener letras, números y guion bajo (_).';
     } else {
         try {
             // 1. Probar conexión al servidor MySQL
@@ -257,20 +326,14 @@ if ($step === 2 && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 PDO::ATTR_TIMEOUT => 5
             ]);
 
-            // 2. Intentar crear o verificar la BD aquí mismo en el Paso 2
-            $safeDbName = preg_replace('/[^a-zA-Z0-9_]/', '', $dbName);
-            if (empty($safeDbName)) {
-                throw new Exception("El nombre de la base de datos contiene caracteres no válidos.");
-            }
+            // 2. Validar que no exista colisión con una BD que ya tenga tablas o datos previos
+            validateInstallerDatabaseTarget($pdo, $dbName, $dbPrefix);
 
-            $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
-            $pdo->exec("USE `{$safeDbName}`;");
-
-            // Guardar configuración en la sesión
+            // Guardar configuración validada en la sesión (la BD se creará al finalizar el Paso 3)
             $_SESSION['install_db'] = [
                 'host' => $dbHost,
                 'port' => $dbPort,
-                'name' => $safeDbName,
+                'name' => $dbName,
                 'user' => $dbUser,
                 'pass' => $dbPass,
                 'prefix' => $dbPrefix
@@ -298,14 +361,16 @@ if ($step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $adminPass = $_POST['admin_password'] ?? '';
     $adminPassConfirm = $_POST['admin_password_confirm'] ?? '';
 
+    $passStrengthErr = validateStrongAdminPassword($adminPass);
+
     if (empty($storeName) || empty($storeEmail) || empty($adminName) || empty($adminEmail) || empty($adminPass)) {
         $error = 'Todos los campos marcados con (*) son obligatorios.';
     } elseif (!filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
         $error = 'El correo electrónico del administrador no es válido.';
+    } elseif ($passStrengthErr !== null) {
+        $error = $passStrengthErr;
     } elseif ($adminPass !== $adminPassConfirm) {
         $error = 'Las contraseñas no coinciden.';
-    } elseif (strlen($adminPass) < 6) {
-        $error = 'La contraseña debe tener al menos 6 caracteres.';
     } elseif (!isset($_SESSION['install_db'])) {
         $error = 'Faltan los datos de conexión de la base de datos. Por favor regresa al paso 2.';
     } else {
@@ -318,8 +383,11 @@ if ($step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
             ]);
 
-            // 2. Asegurar que la BD existe y seleccionarla
-            $safeDbName = $db['name'];
+            // 2. Reverificar que la BD siga libre/vacía antes de crear tablas
+            $safeDbName = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$db['name']);
+            $safePrefix = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$db['prefix']);
+            validateInstallerDatabaseTarget($pdo, $safeDbName, $safePrefix);
+
             $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
             $pdo->exec("USE `{$safeDbName}`;");
 
@@ -591,36 +659,36 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
                 <div class="form-row">
                     <div class="form-group">
                         <label for="db_host">Servidor de BD (Host) *</label>
-                        <input type="text" id="db_host" name="db_host" class="form-control" value="<?= htmlspecialchars($_SESSION['install_db']['host'] ?? 'localhost') ?>" required>
+                        <input type="text" id="db_host" name="db_host" class="form-control" value="<?= htmlspecialchars($_POST['db_host'] ?? $_SESSION['install_db']['host'] ?? 'localhost') ?>" required>
                         <div class="help-text">Normalmente <code>localhost</code> en XAMPP.</div>
                     </div>
                     <div class="form-group" style="max-width: 140px;">
                         <label for="db_port">Puerto *</label>
-                        <input type="text" id="db_port" name="db_port" class="form-control" value="<?= htmlspecialchars($_SESSION['install_db']['port'] ?? '3306') ?>" required>
+                        <input type="text" id="db_port" name="db_port" class="form-control" value="<?= htmlspecialchars($_POST['db_port'] ?? $_SESSION['install_db']['port'] ?? '3306') ?>" required>
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label for="db_name">Nombre de la Base de Datos *</label>
-                    <input type="text" id="db_name" name="db_name" class="form-control" value="<?= htmlspecialchars($_SESSION['install_db']['name'] ?? 'shopcms_db') ?>" required>
-                    <div class="help-text">Ejemplo: <code>shopcms_db</code> (si no existe, se creará automáticamente).</div>
+                    <input type="text" id="db_name" name="db_name" class="form-control" value="<?= htmlspecialchars($_POST['db_name'] ?? $_SESSION['install_db']['name'] ?? 'shopcms_db') ?>" required pattern="[a-zA-Z0-9_]+" title="Solo letras, números y guion bajo (_)">
+                    <div class="help-text">Debe ser una base de datos <strong>nueva o vacía</strong>. Si ya existe con datos previos, el instalador la rechazará por seguridad.</div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group">
                         <label for="db_user">Usuario de MySQL *</label>
-                        <input type="text" id="db_user" name="db_user" class="form-control" value="<?= htmlspecialchars($_SESSION['install_db']['user'] ?? 'root') ?>" required>
+                        <input type="text" id="db_user" name="db_user" class="form-control" value="<?= htmlspecialchars($_POST['db_user'] ?? $_SESSION['install_db']['user'] ?? 'root') ?>" required>
                         <div class="help-text">En XAMPP por defecto es <code>root</code>.</div>
                     </div>
                     <div class="form-group">
                         <label for="db_pass">Contraseña de MySQL</label>
-                        <input type="password" id="db_pass" name="db_pass" class="form-control" value="<?= htmlspecialchars($_SESSION['install_db']['pass'] ?? '') ?>" placeholder="(vacía en XAMPP por defecto)">
+                        <input type="password" id="db_pass" name="db_pass" class="form-control" value="<?= htmlspecialchars($_POST['db_pass'] ?? $_SESSION['install_db']['pass'] ?? '') ?>" placeholder="(vacía en XAMPP por defecto)">
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label for="db_prefix">Prefijo de Tablas *</label>
-                    <input type="text" id="db_prefix" name="db_prefix" class="form-control" value="<?= htmlspecialchars($_SESSION['install_db']['prefix'] ?? 'shop_') ?>" required>
+                    <input type="text" id="db_prefix" name="db_prefix" class="form-control" value="<?= htmlspecialchars($_POST['db_prefix'] ?? $_SESSION['install_db']['prefix'] ?? 'shop_') ?>" required pattern="[a-zA-Z0-9_]+">
                     <div class="help-text">Recomendado: <code>shop_</code></div>
                 </div>
 
@@ -631,62 +699,200 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
             </form>
 
         <!-- PASO 3: TIENDA Y ADMIN -->
-        <?php elseif ($step === 3): ?>
+        <?php elseif ($step === 3):
+            $curCurrency = $_POST['store_currency'] ?? 'PEN';
+        ?>
             <h2>3. Datos de la Tienda y Administrador</h2>
             <p class="description">Define los datos comerciales de tu tienda y la cuenta de acceso maestro al panel Polaris.</p>
 
-            <form method="POST" action="index.php?step=3">
+            <form id="install-step3-form" method="POST" action="index.php?step=3" onsubmit="return validateInstallPassword();">
                 <div class="form-row">
                     <div class="form-group">
                         <label for="store_name">Nombre de la Tienda *</label>
-                        <input type="text" id="store_name" name="store_name" class="form-control" value="ShopCMS Store" required>
+                        <input type="text" id="store_name" name="store_name" class="form-control" value="<?= htmlspecialchars($_POST['store_name'] ?? 'ShopCMS Store') ?>" required>
                     </div>
                     <div class="form-group">
                         <label for="store_currency">Moneda Principal *</label>
                         <select id="store_currency" name="store_currency" class="form-control">
-                            <option value="USD">USD ($ - Dólar)</option>
-                            <option value="PEN" selected>PEN (S/ - Sol Peruano)</option>
-                            <option value="EUR">EUR (€ - Euro)</option>
-                            <option value="MXN">MXN ($ - Peso Mexicano)</option>
-                            <option value="COP">COP ($ - Peso Colombiano)</option>
+                            <option value="USD" <?= $curCurrency === 'USD' ? 'selected' : '' ?>>USD ($ - Dólar)</option>
+                            <option value="PEN" <?= $curCurrency === 'PEN' ? 'selected' : '' ?>>PEN (S/ - Sol Peruano)</option>
+                            <option value="EUR" <?= $curCurrency === 'EUR' ? 'selected' : '' ?>>EUR (€ - Euro)</option>
+                            <option value="MXN" <?= $curCurrency === 'MXN' ? 'selected' : '' ?>>MXN ($ - Peso Mexicano)</option>
+                            <option value="COP" <?= $curCurrency === 'COP' ? 'selected' : '' ?>>COP ($ - Peso Colombiano)</option>
                         </select>
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label for="store_email">Correo de Contacto de la Tienda *</label>
-                    <input type="email" id="store_email" name="store_email" class="form-control" value="tienda@ejemplo.com" required>
+                    <input type="email" id="store_email" name="store_email" class="form-control" value="<?= htmlspecialchars($_POST['store_email'] ?? 'tienda@ejemplo.com') ?>" required>
                 </div>
 
                 <hr style="border: 0; border-top: 1px solid var(--color-border); margin: 24px 0;">
 
                 <div class="form-group">
                     <label for="admin_name">Nombre del Administrador *</label>
-                    <input type="text" id="admin_name" name="admin_name" class="form-control" value="Admin" required>
+                    <input type="text" id="admin_name" name="admin_name" class="form-control" value="<?= htmlspecialchars($_POST['admin_name'] ?? 'Admin') ?>" required>
                 </div>
 
                 <div class="form-group">
                     <label for="admin_email">Correo de Acceso del Administrador *</label>
-                    <input type="email" id="admin_email" name="admin_email" class="form-control" value="admin@shopcms.local" required>
+                    <input type="email" id="admin_email" name="admin_email" class="form-control" value="<?= htmlspecialchars($_POST['admin_email'] ?? 'admin@shopcms.local') ?>" required>
                     <div class="help-text">Este correo será tu usuario para iniciar sesión en el panel.</div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group">
                         <label for="admin_password">Contraseña *</label>
-                        <input type="password" id="admin_password" name="admin_password" class="form-control" value="admin123" required minlength="6">
+                        <div style="position: relative;">
+                            <input type="password" id="admin_password" name="admin_password" class="form-control" value="" autocomplete="new-password" placeholder="Crea una contraseña segura" required minlength="8" oninput="evaluateInstallPassword()" style="padding-right: 40px;">
+                            <button type="button" onclick="toggleInstallPass('admin_password', this)" aria-label="Mostrar u ocultar contraseña" title="Mostrar / Ocultar" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #6B7280; cursor: pointer; display: inline-flex; padding: 4px;">
+                                <svg class="eye-open" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                <svg class="eye-closed" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                            </button>
+                        </div>
                     </div>
                     <div class="form-group">
                         <label for="admin_password_confirm">Confirmar Contraseña *</label>
-                        <input type="password" id="admin_password_confirm" name="admin_password_confirm" class="form-control" value="admin123" required minlength="6">
+                        <div style="position: relative;">
+                            <input type="password" id="admin_password_confirm" name="admin_password_confirm" class="form-control" value="" autocomplete="new-password" placeholder="Repite tu contraseña" required minlength="8" oninput="evaluateInstallPassword()" style="padding-right: 40px;">
+                            <button type="button" onclick="toggleInstallPass('admin_password_confirm', this)" aria-label="Mostrar u ocultar confirmación" title="Mostrar / Ocultar" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #6B7280; cursor: pointer; display: inline-flex; padding: 4px;">
+                                <svg class="eye-open" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                <svg class="eye-closed" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                            </button>
+                        </div>
+                        <div id="inst-pass-match-msg" style="font-size: 12px; margin-top: 6px; display: none; font-weight: 600;"></div>
+                    </div>
+                </div>
+
+                <!-- REQUISITOS DE CONTRASEÑA SEGURA EN TIEMPO REAL -->
+                <div style="margin: -6px 0 18px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 10px; padding: 12px 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 6px;">
+                        <span style="color: #374151; font-weight: 600;">Seguridad de la contraseña</span>
+                        <strong id="inst-pass-strength-label" style="color: #6B7280;">Escribe una contraseña</strong>
+                    </div>
+                    <div style="height: 6px; background: #E5E7EB; border-radius: 999px; overflow: hidden; margin-bottom: 8px;">
+                        <div id="inst-pass-strength-bar" style="height: 100%; width: 0%; background: #DC2626; transition: width 0.2s ease, background-color 0.2s ease;"></div>
+                    </div>
+                    <div id="inst-pass-missing" style="font-size: 12px; color: #6B7280; margin-bottom: 10px; line-height: 1.4;">
+                        Debe cumplir los 5 requisitos mínimos indicados abajo.
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 12px; font-size: 12px;">
+                        <div id="inst-rule-len" style="display: flex; align-items: center; gap: 6px; color: #6B7280;"><span class="rule-ico"></span><span>Mínimo 8 caracteres</span></div>
+                        <div id="inst-rule-upper" style="display: flex; align-items: center; gap: 6px; color: #6B7280;"><span class="rule-ico"></span><span>Una mayúscula (A-Z)</span></div>
+                        <div id="inst-rule-lower" style="display: flex; align-items: center; gap: 6px; color: #6B7280;"><span class="rule-ico"></span><span>Una minúscula (a-z)</span></div>
+                        <div id="inst-rule-num" style="display: flex; align-items: center; gap: 6px; color: #6B7280;"><span class="rule-ico"></span><span>Un número (0-9)</span></div>
+                        <div id="inst-rule-sym" style="display: flex; align-items: center; gap: 6px; color: #6B7280;"><span class="rule-ico"></span><span>Un carácter especial (! @ # $ % . _ -)</span></div>
                     </div>
                 </div>
 
                 <div class="btn-row">
                     <a href="index.php?step=2" class="btn btn-secondary">&larr; Atrás</a>
-                    <button type="submit" class="btn btn-primary">Instalar ShopCMS Ahora &rarr;</button>
+                    <button type="submit" id="inst-submit-btn" class="btn btn-primary">Instalar ShopCMS Ahora &rarr;</button>
                 </div>
             </form>
+            <script>
+            (function() {
+                var ICON_PENDING = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>';
+                var ICON_OK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#008060" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>';
+
+                window.toggleInstallPass = function(inputId, btn) {
+                    var inp = document.getElementById(inputId);
+                    if (!inp) return;
+                    var show = inp.type === 'password';
+                    inp.type = show ? 'text' : 'password';
+                    var o = btn.querySelector('.eye-open');
+                    var c = btn.querySelector('.eye-closed');
+                    if (o) o.style.display = show ? 'none' : '';
+                    if (c) c.style.display = show ? '' : 'none';
+                };
+
+                function applyRule(id, ok) {
+                    var el = document.getElementById(id);
+                    if (!el) return;
+                    el.style.color = ok ? '#065F46' : '#6B7280';
+                    el.style.fontWeight = ok ? '600' : '400';
+                    var ico = el.querySelector('.rule-ico');
+                    if (ico) ico.innerHTML = ok ? ICON_OK : ICON_PENDING;
+                }
+
+                window.evaluateInstallPassword = function() {
+                    var p = (document.getElementById('admin_password') || {}).value || '';
+                    var c = (document.getElementById('admin_password_confirm') || {}).value || '';
+                    var checks = [
+                        { id: 'inst-rule-len', ok: p.length >= 8, missing: 'mínimo 8 caracteres' },
+                        { id: 'inst-rule-upper', ok: /[A-Z]/.test(p), missing: 'una mayúscula (A-Z)' },
+                        { id: 'inst-rule-lower', ok: /[a-z]/.test(p), missing: 'una minúscula (a-z)' },
+                        { id: 'inst-rule-num', ok: /[0-9]/.test(p), missing: 'un número (0-9)' },
+                        { id: 'inst-rule-sym', ok: /[^A-Za-z0-9]/.test(p), missing: 'un carácter especial' }
+                    ];
+
+                    var score = 0;
+                    var missingList = [];
+                    checks.forEach(function(item) {
+                        applyRule(item.id, item.ok);
+                        if (item.ok) score++; else missingList.push(item.missing);
+                    });
+
+                    var bar = document.getElementById('inst-pass-strength-bar');
+                    var lbl = document.getElementById('inst-pass-strength-label');
+                    var missEl = document.getElementById('inst-pass-missing');
+                    if (bar) bar.style.width = (score * 20) + '%';
+
+                    if (p.length === 0) {
+                        if (lbl) { lbl.textContent = 'Escribe una contraseña'; lbl.style.color = '#6B7280'; }
+                        if (missEl) { missEl.textContent = 'Debe cumplir los 5 requisitos mínimos indicados abajo.'; missEl.style.color = '#6B7280'; }
+                    } else if (score <= 2) {
+                        if (bar) bar.style.background = '#DC2626';
+                        if (lbl) { lbl.textContent = 'Débil'; lbl.style.color = '#DC2626'; }
+                        if (missEl) { missEl.textContent = 'Te falta: ' + missingList.join(', ') + '.'; missEl.style.color = '#B91C1C'; }
+                    } else if (score <= 4) {
+                        if (bar) bar.style.background = '#D97706';
+                        if (lbl) { lbl.textContent = 'Media (faltan requisitos)'; lbl.style.color = '#B45309'; }
+                        if (missEl) { missEl.textContent = 'Te falta: ' + missingList.join(', ') + '.'; missEl.style.color = '#B45309'; }
+                    } else {
+                        if (bar) bar.style.background = '#008060';
+                        if (lbl) { lbl.textContent = 'Segura'; lbl.style.color = '#008060'; }
+                        if (missEl) { missEl.textContent = 'Contraseña segura: cumple todos los requisitos mínimos.'; missEl.style.color = '#065F46'; }
+                    }
+
+                    var matchEl = document.getElementById('inst-pass-match-msg');
+                    if (matchEl) {
+                        if (c.length > 0) {
+                            matchEl.style.display = 'block';
+                            if (p === c) {
+                                matchEl.style.color = '#065F46';
+                                matchEl.textContent = 'Las contraseñas coinciden.';
+                            } else {
+                                matchEl.style.color = '#DC2626';
+                                matchEl.textContent = 'Las contraseñas aún no coinciden.';
+                            }
+                        } else {
+                            matchEl.style.display = 'none';
+                        }
+                    }
+
+                    return score === 5 && p === c;
+                };
+
+                window.validateInstallPassword = function() {
+                    var ok = window.evaluateInstallPassword();
+                    if (!ok) {
+                        var p = (document.getElementById('admin_password') || {}).value || '';
+                        var c = (document.getElementById('admin_password_confirm') || {}).value || '';
+                        if (!(p.length >= 8 && /[A-Z]/.test(p) && /[a-z]/.test(p) && /[0-9]/.test(p) && /[^A-Za-z0-9]/.test(p))) {
+                            document.getElementById('admin_password').focus();
+                        } else if (p !== c) {
+                            document.getElementById('admin_password_confirm').focus();
+                        }
+                        return false;
+                    }
+                    return true;
+                };
+
+                window.evaluateInstallPassword();
+            })();
+            </script>
 
         <!-- PASO 4: ÉXITO -->
         <?php elseif ($step === 4): ?>

@@ -55,7 +55,7 @@
             <div style="margin-bottom: 14px;">
                 <label for="reg-password" style="display: block; font-size: 13px; font-weight: 600; color: var(--color-text); margin-bottom: 6px;">Contraseña *</label>
                 <div style="position: relative;">
-                    <input type="password" id="reg-password" name="password" required minlength="8" placeholder="Mínimo 8 caracteres seguros" oninput="evaluatePasswordRules()" style="width: 100%; padding: 10px 42px 10px 14px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 14px;">
+                    <input type="password" id="reg-password" name="password" value="" autocomplete="new-password" required minlength="8" placeholder="Crea una contraseña segura" oninput="evaluatePasswordRules()" style="width: 100%; padding: 10px 42px 10px 14px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 14px;">
                     <button type="button" onclick="togglePassVisibility('reg-password', this)" aria-label="Mostrar u ocultar contraseña" title="Mostrar / Ocultar contraseña" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #6B7280; cursor: pointer; display: inline-flex; padding: 4px;">
                         <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                         <svg class="eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
@@ -63,20 +63,23 @@
                 </div>
 
                 <!-- BARRA DE FORTALEZA Y REGLAS EN VIVO -->
-                <div style="margin-top: 8px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 8px; padding: 10px 12px;">
+                <div style="margin-top: 8px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 8px; padding: 11px 12px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; margin-bottom: 6px;">
                         <span style="color: #4B5563; font-weight: 600;">Seguridad de contraseña:</span>
-                        <strong id="pass-strength-label" style="color: #6B7280;">Sin evaluar</strong>
+                        <strong id="pass-strength-label" style="color: #6B7280;">Escribe una contraseña</strong>
                     </div>
                     <div style="height: 5px; background: #E5E7EB; border-radius: 999px; overflow: hidden; margin-bottom: 8px;">
                         <div id="pass-strength-bar" style="height: 100%; width: 0%; background: #DC2626; transition: width 0.2s, background 0.2s;"></div>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 11.5px; color: #6B7280;">
-                        <div id="rule-len">Mínimo 8 caracteres</div>
-                        <div id="rule-upper">Una mayúscula (A-Z)</div>
-                        <div id="rule-lower">Una minúscula (a-z)</div>
-                        <div id="rule-num">Un número (0-9)</div>
-                        <div id="rule-sym" style="grid-column: 1 / -1;">Un símbolo especial (ej. ! @ # $ % . _ -)</div>
+                    <div id="pass-missing-summary" style="font-size: 11.5px; color: #6B7280; margin-bottom: 8px; line-height: 1.4;">
+                        Debe cumplir los 5 requisitos mínimos indicados abajo.
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; font-size: 11.5px; color: #6B7280;">
+                        <div id="rule-len" style="display: flex; align-items: center; gap: 6px;"><span class="rule-ico"></span><span>Mínimo 8 caracteres</span></div>
+                        <div id="rule-upper" style="display: flex; align-items: center; gap: 6px;"><span class="rule-ico"></span><span>Una mayúscula (A-Z)</span></div>
+                        <div id="rule-lower" style="display: flex; align-items: center; gap: 6px;"><span class="rule-ico"></span><span>Una minúscula (a-z)</span></div>
+                        <div id="rule-num" style="display: flex; align-items: center; gap: 6px;"><span class="rule-ico"></span><span>Un número (0-9)</span></div>
+                        <div id="rule-sym" style="grid-column: 1 / -1; display: flex; align-items: center; gap: 6px;"><span class="rule-ico"></span><span>Un carácter especial (ej. ! @ # $ % . _ -)</span></div>
                     </div>
                 </div>
             </div>
@@ -84,7 +87,7 @@
             <div style="margin-bottom: 16px;">
                 <label for="reg-password-confirm" style="display: block; font-size: 13px; font-weight: 600; color: var(--color-text); margin-bottom: 6px;">Confirmar Contraseña *</label>
                 <div style="position: relative;">
-                    <input type="password" id="reg-password-confirm" name="password_confirm" required placeholder="Repite tu contraseña" oninput="evaluatePasswordRules()" style="width: 100%; padding: 10px 42px 10px 14px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 14px;">
+                    <input type="password" id="reg-password-confirm" name="password_confirm" value="" autocomplete="new-password" required minlength="8" placeholder="Repite tu contraseña" oninput="evaluatePasswordRules()" style="width: 100%; padding: 10px 42px 10px 14px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 14px;">
                     <button type="button" onclick="togglePassVisibility('reg-password-confirm', this)" aria-label="Mostrar u ocultar confirmación" title="Mostrar / Ocultar contraseña" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #6B7280; cursor: pointer; display: inline-flex; padding: 4px;">
                         <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                         <svg class="eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
@@ -129,58 +132,68 @@ function togglePassVisibility(inputId, btn) {
     if (closedIcon) closedIcon.style.display = show ? '' : 'none';
 }
 
+var REG_ICON_PENDING = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>';
+var REG_ICON_OK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#008060" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>';
+
 function setRuleState(elId, ok) {
     var el = document.getElementById(elId);
     if (!el) return;
-    el.style.color = ok ? '#008060' : '#6B7280';
-    el.style.fontWeight = ok ? '700' : '400';
+    el.style.color = ok ? '#065F46' : '#6B7280';
+    el.style.fontWeight = ok ? '600' : '400';
+    var ico = el.querySelector('.rule-ico');
+    if (ico) ico.innerHTML = ok ? REG_ICON_OK : REG_ICON_PENDING;
 }
 
 function evaluatePasswordRules() {
     var p = document.getElementById('reg-password').value || '';
     var c = document.getElementById('reg-password-confirm').value || '';
 
-    var rules = {
-        len: p.length >= 8,
-        upper: /[A-Z]/.test(p),
-        lower: /[a-z]/.test(p),
-        num: /[0-9]/.test(p),
-        sym: /[^A-Za-z0-9]/.test(p)
-    };
+    var checks = [
+        { id: 'rule-len', ok: p.length >= 8, missing: 'mínimo 8 caracteres' },
+        { id: 'rule-upper', ok: /[A-Z]/.test(p), missing: 'una mayúscula (A-Z)' },
+        { id: 'rule-lower', ok: /[a-z]/.test(p), missing: 'una minúscula (a-z)' },
+        { id: 'rule-num', ok: /[0-9]/.test(p), missing: 'un número (0-9)' },
+        { id: 'rule-sym', ok: /[^A-Za-z0-9]/.test(p), missing: 'un carácter especial' }
+    ];
 
-    setRuleState('rule-len', rules.len);
-    setRuleState('rule-upper', rules.upper);
-    setRuleState('rule-lower', rules.lower);
-    setRuleState('rule-num', rules.num);
-    setRuleState('rule-sym', rules.sym);
+    var score = 0;
+    var missingList = [];
+    checks.forEach(function(item) {
+        setRuleState(item.id, item.ok);
+        if (item.ok) score++; else missingList.push(item.missing);
+    });
 
-    var score = Object.values(rules).filter(Boolean).length;
     var bar = document.getElementById('pass-strength-bar');
     var lbl = document.getElementById('pass-strength-label');
+    var sumEl = document.getElementById('pass-missing-summary');
     bar.style.width = (score * 20) + '%';
 
     if (p.length === 0) {
-        lbl.textContent = 'Sin evaluar';
+        lbl.textContent = 'Escribe una contraseña';
         lbl.style.color = '#6B7280';
+        if (sumEl) { sumEl.textContent = 'Debe cumplir los 5 requisitos mínimos indicados abajo.'; sumEl.style.color = '#6B7280'; }
     } else if (score <= 2) {
         bar.style.background = '#DC2626';
         lbl.textContent = 'Débil';
         lbl.style.color = '#DC2626';
+        if (sumEl) { sumEl.textContent = 'Te falta: ' + missingList.join(', ') + '.'; sumEl.style.color = '#B91C1C'; }
     } else if (score <= 4) {
         bar.style.background = '#D97706';
         lbl.textContent = 'Media (completa los requisitos)';
-        lbl.style.color = '#D97706';
+        lbl.style.color = '#B45309';
+        if (sumEl) { sumEl.textContent = 'Te falta: ' + missingList.join(', ') + '.'; sumEl.style.color = '#B45309'; }
     } else {
         bar.style.background = '#008060';
         lbl.textContent = 'Segura';
         lbl.style.color = '#008060';
+        if (sumEl) { sumEl.textContent = 'Contraseña segura: cumple todos los requisitos mínimos.'; sumEl.style.color = '#065F46'; }
     }
 
     var matchMsg = document.getElementById('pass-match-msg');
     if (c.length > 0) {
         matchMsg.style.display = 'block';
         if (p === c) {
-            matchMsg.style.color = '#008060';
+            matchMsg.style.color = '#065F46';
             matchMsg.textContent = 'Las contraseñas coinciden.';
         } else {
             matchMsg.style.color = '#DC2626';
@@ -192,6 +205,8 @@ function evaluatePasswordRules() {
 
     return score === 5 && p === c;
 }
+
+evaluatePasswordRules();
 
 function validateRegisterPassword() {
     var p = document.getElementById('reg-password').value || '';
