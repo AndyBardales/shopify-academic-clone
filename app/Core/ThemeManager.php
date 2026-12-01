@@ -387,7 +387,7 @@ class ThemeManager {
             echo $headerHtml . $headInject;
         }
 
-        if (Settings::getBool('maintenance_mode', false) && Auth::isAdmin() && !ThemeCustomizer::isEditorPreview()) {
+        if (Settings::getBool('maintenance_mode', false) && Auth::isAdmin() && !Auth::isCustomer() && !ThemeCustomizer::isEditorPreview()) {
             echo '<div style="background:#FEF3C7; color:#92400E; border-bottom:1px solid #FDE68A; padding:8px 16px; text-align:center; font-size:12.5px; font-weight:600;">';
             echo 'Modo Mantenimiento activo: los visitantes ven pantalla de mantenimiento, tú navegas como administrador. <a href="' . htmlspecialchars($baseUrl) . '/admin/settings" style="color:#92400E; text-decoration:underline; margin-left:6px;">Configurar</a>';
             echo '</div>' . PHP_EOL;

@@ -8,8 +8,17 @@ $baseUrl = defined('APP_URL') ? APP_URL : '';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?= \ShopCMS\Core\Security::csrfMetaTag() ?>
     <title><?= htmlspecialchars($pageTitle ?? 'Panel de Control') ?> — <?= htmlspecialchars($storeName) ?></title>
-    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/polaris.css">
-    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/shopcms-guard.css?v=20261122b">
+    <script>
+    (function(){
+        try {
+            if (localStorage.getItem('scms_admin_theme') === 'dark') {
+                document.documentElement.setAttribute('data-admin-theme', 'dark');
+            }
+        } catch (e) {}
+    })();
+    </script>
+    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/polaris.css?v=20261130a">
+    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/shopcms-guard.css?v=20261130a">
 </head>
 <body>
 
@@ -119,6 +128,23 @@ $baseUrl = defined('APP_URL') ? APP_URL : '';
             </a>
         </div>
         <div class="topbar-right">
+            <button type="button" id="scms-admin-theme-toggle" class="admin-theme-toggle" onclick="scmsToggleAdminTheme()" aria-label="Cambiar modo oscuro o claro" aria-pressed="false" title="Alternar entre modo claro y modo oscuro">
+                <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+                <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="5"></circle>
+                    <line x1="12" y1="1" x2="12" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="23"></line>
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                    <line x1="1" y1="12" x2="3" y2="12"></line>
+                    <line x1="21" y1="12" x2="23" y2="12"></line>
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                </svg>
+                <span class="theme-toggle-label">Modo Oscuro</span>
+            </button>
             <span style="font-size: 13px; color: var(--color-text-secondary);">ShopCMS v1.0.0</span>
         </div>
     </header>
@@ -436,7 +462,31 @@ function clearVariantImage(btn) {
     scmsNotifyFormDirty(box);
 }
 
+function scmsSyncAdminThemeButton() {
+    const isDark = document.documentElement.getAttribute('data-admin-theme') === 'dark';
+    const btn = document.getElementById('scms-admin-theme-toggle');
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+    const lbl = btn.querySelector('.theme-toggle-label');
+    if (lbl) lbl.textContent = isDark ? 'Modo Claro' : 'Modo Oscuro';
+}
+
+function scmsToggleAdminTheme() {
+    const isDark = document.documentElement.getAttribute('data-admin-theme') === 'dark';
+    const next = isDark ? 'light' : 'dark';
+    if (next === 'dark') {
+        document.documentElement.setAttribute('data-admin-theme', 'dark');
+    } else {
+        document.documentElement.removeAttribute('data-admin-theme');
+    }
+    try {
+        localStorage.setItem('scms_admin_theme', next);
+    } catch (e) {}
+    scmsSyncAdminThemeButton();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+    scmsSyncAdminThemeButton();
     if (document.getElementById('gallery_files_preview')) {
         renderGalleryQueue();
     }

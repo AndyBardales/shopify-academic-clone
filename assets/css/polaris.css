@@ -469,3 +469,526 @@ body {
   border: 1px solid #F5C6CB;
 }
 
+/* ==========================================================================
+   TOGGLE DE MODO OSCURO EN TOPBAR POLARIS
+   ========================================================================== */
+.admin-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.admin-theme-toggle:hover {
+  background: #F3F4F6;
+  border-color: #C9CCCF;
+}
+
+.admin-theme-toggle svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.admin-theme-toggle .icon-sun {
+  display: none;
+}
+
+.admin-theme-toggle .icon-moon {
+  display: inline-block;
+}
+
+/* ==========================================================================
+   MODO OSCURO GLOBAL DEL PANEL DE ADMINISTRACION (POLARIS DARK)
+   ========================================================================== */
+html[data-admin-theme="dark"] {
+  color-scheme: dark;
+  --color-bg-main: #0F172A;
+  --color-bg-sidebar: #0B1120;
+  --color-bg-card: #1E293B;
+  --color-bg-info: rgba(59, 130, 246, 0.16);
+  --color-bg-suggestion: rgba(139, 92, 246, 0.16);
+  --color-text-primary: #F1F5F9;
+  --color-text-secondary: #94A3B8;
+  --color-text-muted: #94A3B8;
+  --color-border: #334155;
+  --color-separator: #475569;
+  --color-cta-dark: #F8FAFC;
+  --color-badge-active-bg: rgba(16, 185, 129, 0.18);
+  --color-badge-active-text: #6EE7B7;
+  --color-badge-draft-bg: #334155;
+  --color-badge-draft-text: #CBD5E1;
+  --color-error: #F87171;
+  --color-info: #93C5FD;
+  --color-success: #34D399;
+}
+
+html[data-admin-theme="dark"] body {
+  background-color: var(--color-bg-main);
+  color: var(--color-text-primary);
+}
+
+html[data-admin-theme="dark"] .polaris-sidebar {
+  background-color: var(--color-bg-sidebar);
+  border-right: 1px solid #1E293B;
+}
+
+html[data-admin-theme="dark"] .sidebar-header,
+html[data-admin-theme="dark"] .sidebar-footer {
+  border-color: #1E293B;
+}
+
+html[data-admin-theme="dark"] .nav-item:hover {
+  background-color: #1E293B;
+}
+
+html[data-admin-theme="dark"] .nav-item.active {
+  background-color: #1E293B;
+  color: #34D399;
+}
+
+html[data-admin-theme="dark"] .polaris-topbar {
+  background: #111827;
+  border-bottom-color: #1E293B;
+}
+
+html[data-admin-theme="dark"] .topbar-search input {
+  background: #0F172A;
+  border-color: #334155;
+  color: var(--color-text-primary);
+}
+
+html[data-admin-theme="dark"] .admin-theme-toggle {
+  background: #1E293B;
+  border-color: #334155;
+  color: #F1F5F9;
+}
+
+html[data-admin-theme="dark"] .admin-theme-toggle:hover {
+  background: #263449;
+  border-color: #475569;
+}
+
+html[data-admin-theme="dark"] .admin-theme-toggle .icon-sun {
+  display: inline-block;
+  color: #FBBF24;
+}
+
+html[data-admin-theme="dark"] .admin-theme-toggle .icon-moon {
+  display: none;
+}
+
+/* Cards & Metrics */
+html[data-admin-theme="dark"] .polaris-card,
+html[data-admin-theme="dark"] .metric-card {
+  background: var(--color-bg-card);
+  border-color: var(--color-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+html[data-admin-theme="dark"] .card-header {
+  border-bottom-color: #293548;
+}
+
+html[data-admin-theme="dark"] .page-title,
+html[data-admin-theme="dark"] .card-title,
+html[data-admin-theme="dark"] .metric-value {
+  color: var(--color-text-primary);
+}
+
+/* Buttons */
+html[data-admin-theme="dark"] .btn-primary {
+  background-color: #008060;
+  color: #FFFFFF;
+}
+
+html[data-admin-theme="dark"] .btn-primary:hover {
+  background-color: #059669;
+}
+
+html[data-admin-theme="dark"] .btn-secondary {
+  background-color: #1E293B;
+  color: #E2E8F0;
+  border-color: #475569;
+  box-shadow: none;
+}
+
+html[data-admin-theme="dark"] .btn-secondary:hover {
+  background-color: #293548;
+  border-color: #64748B;
+}
+
+html[data-admin-theme="dark"] .btn-danger {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #FCA5A5;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+html[data-admin-theme="dark"] .btn-danger:hover {
+  background-color: rgba(239, 68, 68, 0.24);
+}
+
+/* Tables */
+html[data-admin-theme="dark"] .polaris-table th {
+  background-color: #162032;
+  color: #CBD5E1;
+  border-bottom-color: #334155;
+}
+
+html[data-admin-theme="dark"] .polaris-table td {
+  border-bottom-color: #263349;
+  color: var(--color-text-primary);
+}
+
+html[data-admin-theme="dark"] .polaris-table tr:hover td {
+  background-color: #243247;
+}
+
+/* Forms & Inputs */
+html[data-admin-theme="dark"] .form-control,
+html[data-admin-theme="dark"] .polaris-content input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="file"]),
+html[data-admin-theme="dark"] .polaris-content select,
+html[data-admin-theme="dark"] .polaris-content textarea {
+  background-color: #0F172A;
+  color: #F1F5F9;
+  border-color: #334155;
+}
+
+html[data-admin-theme="dark"] .form-control::placeholder,
+html[data-admin-theme="dark"] .polaris-content input::placeholder,
+html[data-admin-theme="dark"] .polaris-content textarea::placeholder {
+  color: #64748B;
+}
+
+html[data-admin-theme="dark"] .form-control:focus,
+html[data-admin-theme="dark"] .polaris-content select:focus,
+html[data-admin-theme="dark"] .polaris-content textarea:focus {
+  border-color: #10B981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+}
+
+html[data-admin-theme="dark"] select option {
+  background-color: #0F172A;
+  color: #F1F5F9;
+}
+
+/* Badges & Alerts */
+html[data-admin-theme="dark"] .badge-warning {
+  background-color: rgba(245, 158, 11, 0.18);
+  color: #FCD34D;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+html[data-admin-theme="dark"] .badge-danger {
+  background-color: rgba(239, 68, 68, 0.18);
+  color: #FCA5A5;
+}
+
+html[data-admin-theme="dark"] .badge-info {
+  background-color: rgba(59, 130, 246, 0.18);
+  color: #93C5FD;
+}
+
+html[data-admin-theme="dark"] .alert-message.success {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: #6EE7B7;
+  border-color: rgba(16, 185, 129, 0.38);
+}
+
+html[data-admin-theme="dark"] .alert-message.error {
+  background-color: rgba(239, 68, 68, 0.15);
+  color: #FCA5A5;
+  border-color: rgba(248, 113, 113, 0.42);
+}
+
+/* Specific Module Component Classes in Dark Mode */
+html[data-admin-theme="dark"] .dash-period-pill,
+html[data-admin-theme="dark"] .settings-kpi-card,
+html[data-admin-theme="dark"] .settings-nav,
+html[data-admin-theme="dark"] .currency-chip,
+html[data-admin-theme="dark"] .admin-step-box {
+  background: #1E293B;
+  border-color: #334155;
+  color: #E2E8F0;
+}
+
+html[data-admin-theme="dark"] .dash-period-pill:hover,
+html[data-admin-theme="dark"] .currency-chip:hover,
+html[data-admin-theme="dark"] .admin-step-box:hover {
+  background: #243247;
+  border-color: #10B981;
+  color: #6EE7B7;
+}
+
+html[data-admin-theme="dark"] .dash-period-pill.active {
+  background: #008060;
+  border-color: #008060;
+  color: #FFFFFF;
+}
+
+html[data-admin-theme="dark"] .admin-step-box.done,
+html[data-admin-theme="dark"] .admin-step-box.current {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: #10B981;
+  color: #F1F5F9;
+}
+
+html[data-admin-theme="dark"] .settings-kpi-value,
+html[data-admin-theme="dark"] .switch-row-title {
+  color: #F1F5F9;
+}
+
+html[data-admin-theme="dark"] .switch-row-desc {
+  color: #94A3B8;
+}
+
+html[data-admin-theme="dark"] .settings-tab-btn {
+  color: #CBD5E1;
+}
+
+html[data-admin-theme="dark"] .settings-tab-btn:hover {
+  background: #263349;
+  color: #F8FAFC;
+}
+
+html[data-admin-theme="dark"] .settings-tab-btn.active {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34D399;
+}
+
+html[data-admin-theme="dark"] .switch-row,
+html[data-admin-theme="dark"] .preview-box,
+html[data-admin-theme="dark"] .coupon-preset-chip,
+html[data-admin-theme="dark"] .carrier-chip,
+html[data-admin-theme="dark"] .quick-stock-btn,
+html[data-admin-theme="dark"] .reply-template-chip {
+  background: #162032;
+  border-color: #334155;
+  color: #E2E8F0;
+}
+
+html[data-admin-theme="dark"] .coupon-preset-chip:hover,
+html[data-admin-theme="dark"] .carrier-chip:hover,
+html[data-admin-theme="dark"] .quick-stock-btn:hover,
+html[data-admin-theme="dark"] .reply-template-chip:hover {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: #10B981;
+  color: #6EE7B7;
+}
+
+html[data-admin-theme="dark"] .coupon-ticket-preview {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(6, 95, 70, 0.22) 100%);
+  border-color: #10B981;
+}
+
+html[data-admin-theme="dark"] .polaris-slider {
+  background-color: #475569;
+}
+
+html[data-admin-theme="dark"] .cat-row-inner:hover,
+html[data-admin-theme="dark"] .review-item-card:hover,
+html[data-admin-theme="dark"] .star-bar-row:hover,
+html[data-admin-theme="dark"] .star-bar-row.active {
+  background: #243247;
+}
+
+html[data-admin-theme="dark"] .review-item-card {
+  border-bottom-color: #293548;
+}
+
+html[data-admin-theme="dark"] .star-bar-row {
+  color: #CBD5E1;
+}
+
+html[data-admin-theme="dark"] .inv-variant-row td {
+  background: #162032 !important;
+}
+
+/* Dashboard SVG Chart in Dark Mode */
+html[data-admin-theme="dark"] .polaris-content svg line[stroke="#E5E7EB" i] {
+  stroke: #334155;
+}
+
+html[data-admin-theme="dark"] .polaris-content svg text[fill="#6B7280" i] {
+  fill: #94A3B8;
+}
+
+html[data-admin-theme="dark"] .polaris-content svg rect[fill="#E5E7EB" i] {
+  fill: #334155;
+}
+
+/* Code blocks & kbd */
+html[data-admin-theme="dark"] .polaris-content code,
+html[data-admin-theme="dark"] .polaris-content pre {
+  background-color: #0F172A;
+  color: #6EE7B7;
+  border-color: #334155;
+}
+
+/* Dark-safe normalization for legacy inline light colors inside admin views */
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button):not(.badge):not(.btn-primary):not(.palette-dot):not(.color-swatch)[style*="background: #FFF" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button):not(.badge):not(.btn-primary):not(.palette-dot):not(.color-swatch)[style*="background:#FFF" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button):not(.badge):not(.btn-primary):not(.palette-dot):not(.color-swatch)[style*="background-color: #FFF" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button):not(.badge):not(.btn-primary):not(.palette-dot):not(.color-swatch)[style*="background-color:#FFF" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button):not(.badge):not(.btn-primary):not(.palette-dot):not(.color-swatch)[style*="background: white" i] {
+  background-color: #1E293B !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background: #F9FAFB" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background:#F9FAFB" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background-color: #F9FAFB" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background: #FAFBFB" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background: #F3F4F6" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background:#F3F4F6" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background: #F8FAFC" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background: #FAFAFA" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background: #F4F5F7" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, table, thead, tbody, tr, th, td, ul, li, label, p, span, a, button, code):not(.badge):not(.btn-primary)[style*="background: #F6F6F7" i] {
+  background-color: #162032 !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content div[style*="background: #E5E7EB" i],
+html[data-admin-theme="dark"] .polaris-content div[style*="background:#E5E7EB" i] {
+  background-color: #334155 !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #ECFDF5" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background:#ECFDF5" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #F0FDF4" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #E8F5E9" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #F6FBF9" i] {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FEF2F2" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background:#FEF2F2" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FDEDED" i] {
+  background-color: rgba(239, 68, 68, 0.15) !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #EFF6FF" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #EBF5FA" i] {
+  background-color: rgba(59, 130, 246, 0.15) !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FEF3C7" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FFF5EA" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FFFBEB" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FFFDF9" i] {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+
+/* Inline neutral dark text -> light slate (anchored to start or ';' so never matches background-color/border-color) */
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #111827" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #111827" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*=";color: #111827" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*=";color:#111827" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #202223" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #202223" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #1F2937" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #1F2937" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #0F172A" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #0F172A" i] {
+  color: #F1F5F9 !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #374151" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #374151" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*=";color:#374151" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #4B5563" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #4B5563" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*=";color:#4B5563" i] {
+  color: #CBD5E1 !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #6B7280" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #6B7280" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*=";color: #6B7280" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*=";color:#6B7280" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #64748B" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #64748B" i] {
+  color: #94A3B8 !important;
+}
+
+/* Inline semantic dark text -> legible light equivalents */
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #065F46" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #065F46" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #166534" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #166534" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #047857" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #047857" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #008060" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #008060" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*=";color:#008060" i] {
+  color: #34D399 !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #991B1B" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #991B1B" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #B91C1C" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #B91C1C" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #DC2626" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #DC2626" i] {
+  color: #FCA5A5 !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #1D4ED8" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #1D4ED8" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #1E40AF" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #1E40AF" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #1E3A8A" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #1E3A8A" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #006FAD" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #006FAD" i] {
+  color: #93C5FD !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #92400E" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #92400E" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style^="color: #B95000" i],
+html[data-admin-theme="dark"] .polaris-content *:not(.badge)[style*="; color: #B95000" i] {
+  color: #FCD34D !important;
+}
+
+/* Inline light borders -> dark slate borders */
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#E5E7EB" i],
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#D1D5DB" i],
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#E1E3E5" i],
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#E2E8F0" i] {
+  border-color: #334155 !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *[style*="border-bottom: 1px solid #F3F4F6" i],
+html[data-admin-theme="dark"] .polaris-content *[style*="border-bottom: 1px dashed #F3F4F6" i],
+html[data-admin-theme="dark"] .polaris-content *[style*="border-top: 1px solid #F3F4F6" i] {
+  border-color: #293548 !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#A7F3D0" i],
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#BBF7D0" i] {
+  border-color: rgba(16, 185, 129, 0.38) !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#FCA5A5" i],
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#FECACA" i] {
+  border-color: rgba(248, 113, 113, 0.42) !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#BFDBFE" i] {
+  border-color: rgba(96, 165, 250, 0.4) !important;
+}
+
+html[data-admin-theme="dark"] .polaris-content *[style*="border"][style*="#FDE68A" i] {
+  border-color: rgba(251, 191, 36, 0.4) !important;
+}
+
+

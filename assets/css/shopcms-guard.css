@@ -327,6 +327,53 @@ body.shopcms-has-unsaved-changes .polaris-topbar a {
     background: #FDFDFD !important;
 }
 
+/* Dark mode overrides for Admin Guard overlays, modals & variant table */
+html[data-admin-theme="dark"] .variant-table-container {
+    background: #1E293B !important;
+    border-color: #334155 !important;
+}
+
+html[data-admin-theme="dark"] .variant-table th {
+    background: #162032 !important;
+    color: #CBD5E1 !important;
+    border-bottom-color: #334155 !important;
+}
+
+html[data-admin-theme="dark"] .variant-table td {
+    background: #1E293B !important;
+    border-bottom-color: #293548 !important;
+    color: #F1F5F9 !important;
+}
+
+html[data-admin-theme="dark"] .variant-table tr:hover td {
+    background: #243247 !important;
+}
+
+html[data-admin-theme="dark"] .shopcms-modal-box {
+    background: #1E293B !important;
+    color: #F1F5F9 !important;
+    border: 1px solid #334155 !important;
+}
+
+html[data-admin-theme="dark"] .shopcms-modal-title {
+    color: #F8FAFC !important;
+}
+
+html[data-admin-theme="dark"] .shopcms-modal-text {
+    color: #CBD5E1 !important;
+}
+
+html[data-admin-theme="dark"] .shopcms-modal-badge {
+    background: rgba(16, 185, 129, 0.16) !important;
+    color: #6EE7B7 !important;
+}
+
+html[data-admin-theme="dark"] .shopcms-spinner-wrap {
+    background: #1E293B !important;
+    color: #F1F5F9 !important;
+    border: 1px solid #334155 !important;
+}
+
 .variant-num-input {
     font-variant-numeric: tabular-nums !important;
     font-weight: 600 !important;

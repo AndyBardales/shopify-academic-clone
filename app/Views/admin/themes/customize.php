@@ -12,6 +12,15 @@ $previewProductPath = !empty($sampleProductSlug) ? '/product/' . $sampleProductS
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?= \ShopCMS\Core\Security::csrfMetaTag() ?>
     <title>Editor Visual: <?= htmlspecialchars($themeName) ?> — ShopCMS Studio</title>
+    <script>
+    (function(){
+        try {
+            if (localStorage.getItem('scms_admin_theme') === 'dark') {
+                document.documentElement.setAttribute('data-admin-theme', 'dark');
+            }
+        } catch (e) {}
+    })();
+    </script>
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         html, body { height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: #F1F2F4; color: #1F2937; }
@@ -406,6 +415,34 @@ $previewProductPath = !empty($sampleProductSlug) ? '/product/' . $sampleProductS
             justify-content: center;
             flex-shrink: 0;
         }
+
+        /* Studio Dark Mode Chrome (preview iframe remains authentic storefront) */
+        html[data-admin-theme="dark"] { color-scheme: dark; }
+        html[data-admin-theme="dark"], html[data-admin-theme="dark"] body { background: #0B1120; color: #F1F5F9; }
+        html[data-admin-theme="dark"] .studio-topbar { background: #0B1120; border-bottom-color: #1E293B; }
+        html[data-admin-theme="dark"] .studio-sidebar { background: #111827; color: #E2E8F0; }
+        html[data-admin-theme="dark"] .studio-left { border-right-color: #1E293B; }
+        html[data-admin-theme="dark"] .studio-right { border-left-color: #1E293B; }
+        html[data-admin-theme="dark"] .sidebar-tabs,
+        html[data-admin-theme="dark"] .inspector-header { background: #0F172A; border-bottom-color: #1E293B; }
+        html[data-admin-theme="dark"] .sidebar-tab-btn { color: #94A3B8; }
+        html[data-admin-theme="dark"] .sidebar-tab-btn.active { background: #111827; color: #34D399; border-bottom-color: #10B981; }
+        html[data-admin-theme="dark"] .inspector-title,
+        html[data-admin-theme="dark"] .ctrl-label { color: #F1F5F9; }
+        html[data-admin-theme="dark"] .inspector-sub { color: #94A3B8; }
+        html[data-admin-theme="dark"] .tree-item { color: #CBD5E1; }
+        html[data-admin-theme="dark"] .tree-item:hover { background: #1E293B; }
+        html[data-admin-theme="dark"] .tree-item.active { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #6EE7B7; }
+        html[data-admin-theme="dark"] .ctrl-input,
+        html[data-admin-theme="dark"] .ctrl-textarea,
+        html[data-admin-theme="dark"] .ctrl-select,
+        html[data-admin-theme="dark"] .ctrl-color-picker,
+        html[data-admin-theme="dark"] .palette-chip,
+        html[data-admin-theme="dark"] .how-use-pill { background: #1E293B; border-color: #334155; color: #F1F5F9; }
+        html[data-admin-theme="dark"] .ctrl-switch-row { background: #1E293B; border-color: #334155; color: #F1F5F9; }
+        html[data-admin-theme="dark"] .guide-modal-card,
+        html[data-admin-theme="dark"] .guide-step-box { background: #1E293B; border-color: #334155; color: #F1F5F9; }
+        html[data-admin-theme="dark"] .studio-canvas-area { background: #0F172A; }
     </style>
 </head>
 <body>

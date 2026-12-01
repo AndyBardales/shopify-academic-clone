@@ -322,31 +322,38 @@ $steps = OrderWorkflow::trackingSteps();
                                         <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                                             <?php \ShopCMS\Core\PluginManager::doAction('account_order_actions', $ord); ?>
                                             <?php if (in_array($stKey, ['pending', 'processing'], true)): ?>
-                                                <form method="POST" action="<?= $baseUrl ?>/account/order-action/<?= (int)$ord['id'] ?>" style="display: inline;">
-                                                    <?= \ShopCMS\Core\Security::csrfField() ?>
-                                                    <input type="hidden" name="action" value="cancel">
-                                                    <input type="hidden" name="reason" value="Cancelado por el comprador desde Mi Cuenta">
-                                                    <button type="submit" onclick="return confirm('¿Deseas cancelar tu pedido <?= htmlspecialchars(addslashes($ord['order_number'])) ?>? Solo puedes hacerlo antes de que entre a empaque.');" class="btn-store btn-store-secondary" style="font-size: 12px; padding: 6px 12px; color: #991B1B; border-color: #FCA5A5;">
-                                                        Cancelar Pedido
-                                                    </button>
-                                                </form>
+                                                <button type="button"
+                                                        onclick="openOrderActionModal(this)"
+                                                        data-order-id="<?= (int)$ord['id'] ?>"
+                                                        data-order-number="<?= htmlspecialchars((string)$ord['order_number'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-action="cancel"
+                                                        data-default-reason="Cancelado por el comprador desde Mi Cuenta"
+                                                        class="btn-store btn-store-secondary"
+                                                        style="font-size: 12px; padding: 6px 12px; color: #991B1B; border-color: #FCA5A5;">
+                                                    Cancelar Pedido
+                                                </button>
                                             <?php elseif (in_array($stKey, ['shipped', 'out_for_delivery'], true)): ?>
-                                                <form method="POST" action="<?= $baseUrl ?>/account/order-action/<?= (int)$ord['id'] ?>" style="display: inline;">
-                                                    <?= \ShopCMS\Core\Security::csrfField() ?>
-                                                    <input type="hidden" name="action" value="confirm_delivery">
-                                                    <button type="submit" onclick="return confirm('¿Confirmas que ya recibiste tu paquete conforme?');" class="btn-store btn-store-primary" style="font-size: 12px; padding: 6px 14px;">
-                                                        Confirmar que recibí el paquete
-                                                    </button>
-                                                </form>
+                                                <button type="button"
+                                                        onclick="openOrderActionModal(this)"
+                                                        data-order-id="<?= (int)$ord['id'] ?>"
+                                                        data-order-number="<?= htmlspecialchars((string)$ord['order_number'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-action="confirm_delivery"
+                                                        data-default-reason=""
+                                                        class="btn-store btn-store-primary"
+                                                        style="font-size: 12px; padding: 6px 14px;">
+                                                    Confirmar que recibí el paquete
+                                                </button>
                                             <?php elseif ($stKey === 'delivered'): ?>
-                                                <form method="POST" action="<?= $baseUrl ?>/account/order-action/<?= (int)$ord['id'] ?>" style="display: inline;">
-                                                    <?= \ShopCMS\Core\Security::csrfField() ?>
-                                                    <input type="hidden" name="action" value="request_return">
-                                                    <input type="hidden" name="reason" value="Devolución solicitada por el cliente desde Mi Cuenta">
-                                                    <button type="submit" onclick="return confirm('¿Solicitar devolución o cambio de este pedido?');" class="btn-store btn-store-secondary" style="font-size: 12px; padding: 6px 12px;">
-                                                        Solicitar Devolución
-                                                    </button>
-                                                </form>
+                                                <button type="button"
+                                                        onclick="openOrderActionModal(this)"
+                                                        data-order-id="<?= (int)$ord['id'] ?>"
+                                                        data-order-number="<?= htmlspecialchars((string)$ord['order_number'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-action="request_return"
+                                                        data-default-reason="Devolución solicitada por el cliente desde Mi Cuenta"
+                                                        class="btn-store btn-store-secondary"
+                                                        style="font-size: 12px; padding: 6px 12px;">
+                                                    Solicitar Devolución
+                                                </button>
                                             <?php endif; ?>
                                         </div>
                                     </div>
@@ -682,7 +689,307 @@ function closeAccountReviewModal() {
     const modal = document.getElementById('scms_account_review_modal');
     if (modal) modal.style.display = 'none';
 }
+
+var _scmsOamDefaultReason = '';
+
+function openOrderActionModal(btn) {
+    const modal = document.getElementById('scms_order_action_modal');
+    const form = document.getElementById('scms_order_action_form');
+    if (!modal || !form || !btn) return;
+
+    const base = <?= json_encode($baseUrl) ?>;
+    const orderId = btn.getAttribute('data-order-id') || '0';
+    const orderNum = btn.getAttribute('data-order-number') || '';
+    const action = btn.getAttribute('data-action') || 'cancel';
+    _scmsOamDefaultReason = btn.getAttribute('data-default-reason') || '';
+
+    const actionInput = document.getElementById('scms_oam_action');
+    const titleEl = document.getElementById('scms_oam_title');
+    const badgeEl = document.getElementById('scms_oam_badge');
+    const descEl = document.getElementById('scms_oam_desc');
+    const iconWrap = document.getElementById('scms_oam_icon');
+    const reasonWrap = document.getElementById('scms_oam_reason_wrap');
+    const reasonLabel = document.getElementById('scms_oam_reason_label');
+    const reasonInput = document.getElementById('scms_oam_reason');
+    const confirmBtn = document.getElementById('scms_oam_confirm_btn');
+
+    form.action = base + '/account/order-action/' + encodeURIComponent(orderId);
+    actionInput.value = action;
+    badgeEl.textContent = orderNum ? ('Pedido ' + orderNum) : '';
+    badgeEl.style.display = orderNum ? 'inline-flex' : 'none';
+    reasonInput.value = '';
+    confirmBtn.disabled = false;
+    confirmBtn.classList.remove('scms-oam-btn-danger', 'scms-oam-btn-primary');
+    iconWrap.classList.remove('is-danger', 'is-primary');
+
+    if (action === 'cancel') {
+        iconWrap.classList.add('is-danger');
+        iconWrap.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>';
+        titleEl.textContent = '¿Cancelar este pedido?';
+        descEl.textContent = 'Solo puedes cancelar un pedido antes de que entre a empaque. El stock reservado se liberará automáticamente.';
+        reasonWrap.style.display = 'block';
+        reasonLabel.textContent = 'Motivo de cancelación (opcional)';
+        reasonInput.placeholder = 'Ej. Cambié de opinión, corregiré dirección o productos...';
+        confirmBtn.textContent = 'Sí, cancelar pedido';
+        confirmBtn.classList.add('scms-oam-btn-danger');
+        form.setAttribute('data-scms-processing-title', 'Cancelando pedido...');
+    } else if (action === 'confirm_delivery') {
+        iconWrap.classList.add('is-primary');
+        iconWrap.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>';
+        titleEl.textContent = 'Confirmar recepción del paquete';
+        descEl.textContent = 'Al confirmar que recibiste tu pedido conforme, su estado pasará a Entregado y podrás calificar los productos comprados.';
+        reasonWrap.style.display = 'none';
+        confirmBtn.textContent = 'Confirmar recepción';
+        confirmBtn.classList.add('scms-oam-btn-primary');
+        form.setAttribute('data-scms-processing-title', 'Confirmando recepción...');
+    } else {
+        iconWrap.classList.add('is-primary');
+        iconWrap.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>';
+        titleEl.textContent = 'Solicitar devolución o cambio';
+        descEl.textContent = 'Cuéntanos brevemente el motivo para que nuestro equipo revise tu solicitud de devolución o cambio.';
+        reasonWrap.style.display = 'block';
+        reasonLabel.textContent = 'Motivo de la devolución (opcional)';
+        reasonInput.placeholder = 'Ej. Talla incorrecta, producto distinto al solicitado...';
+        confirmBtn.textContent = 'Enviar solicitud';
+        confirmBtn.classList.add('scms-oam-btn-primary');
+        form.setAttribute('data-scms-processing-title', 'Enviando solicitud...');
+    }
+
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+    setTimeout(function() { confirmBtn.focus(); }, 30);
+}
+
+function closeOrderActionModal() {
+    const modal = document.getElementById('scms_order_action_modal');
+    if (!modal) return;
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('scms_order_action_form');
+    if (form) {
+        form.addEventListener('submit', function() {
+            const reasonInput = document.getElementById('scms_oam_reason');
+            if (reasonInput && reasonInput.value.trim() === '' && _scmsOamDefaultReason) {
+                reasonInput.value = _scmsOamDefaultReason;
+            }
+        });
+    }
+    document.addEventListener('keydown', function(ev) {
+        if (ev.key === 'Escape') {
+            closeOrderActionModal();
+            closeAccountReviewModal();
+        }
+    });
+});
 </script>
+
+<style>
+.scms-oam-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10020;
+    background: rgba(15, 23, 42, 0.54);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+}
+.scms-oam-backdrop.is-open {
+    display: flex;
+}
+.scms-oam-dialog {
+    background: var(--color-bg, #FFFFFF);
+    color: var(--color-text, #111827);
+    border: 1px solid var(--color-border, #E5E7EB);
+    border-radius: calc(var(--scms-radius, 12px) + 4px);
+    width: 100%;
+    max-width: 450px;
+    padding: 26px 24px 22px;
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.24);
+    position: relative;
+    animation: scmsOamPop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes scmsOamPop {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.scms-oam-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-text-light, #6B7280);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.scms-oam-close:hover {
+    background: var(--color-surface, #F3F4F6);
+    color: var(--color-text, #111827);
+}
+.scms-oam-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 14px;
+    padding-right: 26px;
+}
+.scms-oam-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.scms-oam-icon.is-primary {
+    background: rgba(0, 128, 96, 0.12);
+    background: color-mix(in srgb, var(--color-primary, #008060) 14%, transparent);
+    color: var(--color-primary, #008060);
+}
+.scms-oam-icon.is-danger {
+    background: rgba(220, 38, 38, 0.12);
+    color: #DC2626;
+}
+.scms-oam-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--color-surface, #F3F4F6);
+    border: 1px solid var(--color-border, #E5E7EB);
+    color: var(--color-text, #111827);
+    margin-bottom: 6px;
+}
+.scms-oam-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--color-text, #111827);
+    line-height: 1.3;
+}
+.scms-oam-desc {
+    margin: 0 0 16px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--color-text-light, #4B5563);
+}
+.scms-oam-reason-wrap {
+    margin-bottom: 18px;
+}
+.scms-oam-reason-wrap label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-text, #111827);
+    margin-bottom: 6px;
+}
+.scms-oam-reason-wrap textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: calc(var(--scms-radius, 8px));
+    border: 1px solid var(--color-border, #D1D5DB);
+    background: var(--color-surface, #F9FAFB);
+    color: var(--color-text, #111827);
+    font-family: inherit;
+    font-size: 13px;
+    resize: vertical;
+    min-height: 70px;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.scms-oam-reason-wrap textarea:focus {
+    border-color: var(--color-primary, #008060);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary, #008060) 16%, transparent);
+}
+.scms-oam-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border, #E5E7EB);
+}
+.scms-oam-btn {
+    padding: 9px 16px;
+    border-radius: calc(var(--scms-radius, 8px));
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: filter 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+.scms-oam-btn:active {
+    transform: translateY(1px);
+}
+.scms-oam-btn-cancel {
+    background: var(--color-surface, #F3F4F6);
+    color: var(--color-text, #111827);
+    border-color: var(--color-border, #D1D5DB);
+}
+.scms-oam-btn-cancel:hover {
+    filter: brightness(0.96);
+}
+.scms-oam-btn-primary {
+    background: var(--color-primary, #008060);
+    color: #FFFFFF;
+}
+.scms-oam-btn-primary:hover {
+    background: var(--color-primary-hover, var(--color-primary, #006E52));
+}
+.scms-oam-btn-danger {
+    background: #DC2626;
+    color: #FFFFFF;
+}
+.scms-oam-btn-danger:hover {
+    background: #B91C1C;
+}
+</style>
+
+<div id="scms_order_action_modal" class="scms-oam-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="scms_oam_title" onclick="if(event.target===this) closeOrderActionModal();">
+    <div class="scms-oam-dialog">
+        <button type="button" class="scms-oam-close" onclick="closeOrderActionModal()" aria-label="Cerrar">&times;</button>
+        <div class="scms-oam-header">
+            <div id="scms_oam_icon" class="scms-oam-icon is-danger"></div>
+            <div>
+                <div id="scms_oam_badge" class="scms-oam-badge"></div>
+                <h3 id="scms_oam_title" class="scms-oam-title">Confirmar acción</h3>
+            </div>
+        </div>
+        <p id="scms_oam_desc" class="scms-oam-desc"></p>
+
+        <form id="scms_order_action_form" method="POST" action="">
+            <?= \ShopCMS\Core\Security::csrfField() ?>
+            <input type="hidden" id="scms_oam_action" name="action" value="">
+
+            <div id="scms_oam_reason_wrap" class="scms-oam-reason-wrap">
+                <label id="scms_oam_reason_label" for="scms_oam_reason">Motivo (opcional)</label>
+                <textarea id="scms_oam_reason" name="reason" rows="2" placeholder=""></textarea>
+            </div>
+
+            <div class="scms-oam-actions">
+                <button type="button" class="scms-oam-btn scms-oam-btn-cancel" onclick="closeOrderActionModal()">Volver</button>
+                <button type="submit" id="scms_oam_confirm_btn" class="scms-oam-btn scms-oam-btn-danger">Confirmar</button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <div id="scms_account_review_modal" style="display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.55); align-items: center; justify-content: center; padding: 16px;" onclick="if(event.target===this) closeAccountReviewModal();">
     <div style="background: var(--color-bg, #FFF); border: 1px solid var(--color-border); border-radius: 12px; width: 100%; max-width: 460px; padding: 22px; box-shadow: 0 20px 45px rgba(0,0,0,0.18);">

@@ -8,26 +8,54 @@ $baseUrl = defined('APP_URL') ? APP_URL : '';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?= \ShopCMS\Core\Security::csrfMetaTag() ?>
     <title>Iniciar Sesión — ShopCMS Polaris</title>
-    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/polaris.css">
+    <script>
+    (function(){
+        try {
+            if (localStorage.getItem('scms_admin_theme') === 'dark') {
+                document.documentElement.setAttribute('data-admin-theme', 'dark');
+            }
+        } catch (e) {}
+    })();
+    </script>
+    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/polaris.css?v=20261130a">
     <style>
         body {
             align-items: center;
             justify-content: center;
-            background: #F6F6F7;
+            background: var(--color-bg-main, #F6F6F7);
             min-height: 100vh;
             display: flex;
             margin: 0;
             padding: 20px;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            position: relative;
+        }
+        .login-theme-float {
+            position: fixed;
+            top: 16px;
+            right: 16px;
         }
         .login-card {
             width: 100%;
             max-width: 400px;
-            background: #FFF;
+            background: var(--color-bg-card, #FFF);
             border-radius: 12px;
             border: 1px solid var(--color-border);
             box-shadow: 0 4px 16px rgba(0,0,0,0.06);
             padding: 32px;
+        }
+        html[data-admin-theme="dark"] .login-card {
+            box-shadow: 0 12px 32px rgba(0,0,0,0.4);
+        }
+        html[data-admin-theme="dark"] .login-card .alert-message.success {
+            background: rgba(16, 185, 129, 0.16) !important;
+            color: #6EE7B7 !important;
+            border-color: rgba(16, 185, 129, 0.4) !important;
+        }
+        html[data-admin-theme="dark"] .login-card .alert-message.error {
+            background: rgba(239, 68, 68, 0.16) !important;
+            color: #FCA5A5 !important;
+            border-color: rgba(248, 113, 113, 0.45) !important;
         }
         .login-logo {
             text-align: center;
@@ -55,6 +83,26 @@ $baseUrl = defined('APP_URL') ? APP_URL : '';
     </style>
 </head>
 <body class="login-page">
+
+<div class="login-theme-float">
+    <button type="button" id="scms-admin-theme-toggle" class="admin-theme-toggle" onclick="scmsToggleAdminTheme()" aria-label="Cambiar modo oscuro o claro" aria-pressed="false">
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+        <span class="theme-toggle-label">Modo Oscuro</span>
+    </button>
+</div>
 
 <div class="login-card">
     <div class="login-logo">
@@ -105,6 +153,27 @@ $baseUrl = defined('APP_URL') ? APP_URL : '';
 </div>
 
 <script>
+function scmsSyncAdminThemeButton() {
+    var isDark = document.documentElement.getAttribute('data-admin-theme') === 'dark';
+    var btn = document.getElementById('scms-admin-theme-toggle');
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+    var lbl = btn.querySelector('.theme-toggle-label');
+    if (lbl) lbl.textContent = isDark ? 'Modo Claro' : 'Modo Oscuro';
+}
+function scmsToggleAdminTheme() {
+    var isDark = document.documentElement.getAttribute('data-admin-theme') === 'dark';
+    var next = isDark ? 'light' : 'dark';
+    if (next === 'dark') {
+        document.documentElement.setAttribute('data-admin-theme', 'dark');
+    } else {
+        document.documentElement.removeAttribute('data-admin-theme');
+    }
+    try { localStorage.setItem('scms_admin_theme', next); } catch (e) {}
+    scmsSyncAdminThemeButton();
+}
+scmsSyncAdminThemeButton();
+
 (function() {
     var rem = <?= (int)($lockoutSeconds ?? 0) ?>;
     if (rem > 0) {

@@ -18,49 +18,87 @@ class StoreController {
     }
 
     private function enforceMaintenanceIfNeeded(): void {
-        if (Settings::getBool('maintenance_mode', false) && !\ShopCMS\Core\Auth::isAdmin()) {
-            http_response_code(503);
-            $baseUrl = defined('APP_URL') ? APP_URL : '';
-            $storeName = Settings::get('store_name', 'ShopCMS Store');
-            $message = Settings::get('maintenance_message', 'Estamos realizando mejoras en nuestra tienda. Volvemos pronto.');
-            $storeEmail = Settings::get('store_email', '');
-            $storePhone = Settings::get('store_phone', '');
-            ?>
-            <!DOCTYPE html>
-            <html lang="es">
-            <head>
-                <meta charset="UTF-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <title><?= htmlspecialchars($storeName) ?> — En Mantenimiento</title>
-                <style>
-                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F6F6F7; color: #111827; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
-                    .maint-card { background: #FFFFFF; max-width: 520px; width: 100%; border-radius: 14px; border: 1px solid #E5E7EB; padding: 40px 32px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.06); }
-                    .maint-icon { width: 58px; height: 58px; border-radius: 50%; background: #FEF3C7; color: #B45309; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px; }
-                    h1 { font-size: 22px; margin: 0 0 10px; }
-                    p { font-size: 14.5px; color: #4B5563; line-height: 1.6; margin: 0 0 22px; }
-                    .maint-contact { font-size: 13px; color: #6B7280; padding-top: 16px; border-top: 1px solid #E5E7EB; }
-                </style>
-            </head>
-            <body>
-                <div class="maint-card">
-                    <div class="maint-icon">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-                        </svg>
-                    </div>
-                    <h1><?= htmlspecialchars($storeName) ?> vuelve pronto</h1>
-                    <p><?= nl2br(htmlspecialchars($message)) ?></p>
+        if (!Settings::getBool('maintenance_mode', false)) {
+            return;
+        }
+
+        $route = '/' . trim((string)($_GET['route'] ?? ''), '/');
+        $isAdmin = \ShopCMS\Core\Auth::isAdmin();
+        $isCustomer = \ShopCMS\Core\Auth::isCustomer();
+        $isEditorPreview = $isAdmin && ThemeCustomizer::isEditorPreview();
+
+        // Solo administradores SIN sesión de cliente activa (o en vista previa del Personalizador) pueden navegar
+        if ($isEditorPreview || ($isAdmin && !$isCustomer)) {
+            return;
+        }
+
+        http_response_code(503);
+        header('Retry-After: 3600');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+
+        $accept = strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? ''));
+        $xhr = strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+        $isJsonEndpoint = $xhr
+            || str_contains($accept, 'application/json')
+            || str_starts_with($route, '/api/')
+            || str_starts_with($route, '/plugin/')
+            || in_array($route, ['/cart/side-update', '/newsletter/subscribe'], true);
+
+        if ($isJsonEndpoint) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'ok' => false,
+                'maintenance' => true,
+                'error' => 'La tienda se encuentra temporalmente en mantenimiento. Inténtalo nuevamente más tarde.'
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        $storeName = Settings::get('store_name', 'ShopCMS Store');
+        $message = Settings::get('maintenance_message', 'Estamos realizando mejoras en nuestra tienda. Volvemos pronto.');
+        $storeEmail = Settings::get('store_email', '');
+        $storePhone = Settings::get('store_phone', '');
+        ?>
+        <!DOCTYPE html>
+        <html lang="es">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <meta name="robots" content="noindex, nofollow">
+            <title><?= htmlspecialchars($storeName) ?> — En Mantenimiento</title>
+            <style>
+                * { box-sizing: border-box; }
+                body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F6F6F7; color: #111827; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
+                .maint-card { background: #FFFFFF; max-width: 520px; width: 100%; border-radius: 16px; border: 1px solid #E5E7EB; padding: 42px 34px; text-align: center; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08); }
+                .maint-icon { width: 60px; height: 60px; border-radius: 50%; background: #FEF3C7; color: #B45309; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px; }
+                h1 { font-size: 22px; margin: 0 0 10px; color: #111827; }
+                p { font-size: 14.5px; color: #4B5563; line-height: 1.65; margin: 0 0 22px; }
+                .maint-contact { font-size: 13px; color: #6B7280; padding-top: 16px; border-top: 1px solid #E5E7EB; display: flex; flex-direction: column; gap: 4px; }
+            </style>
+        </head>
+        <body>
+            <div class="maint-card" data-maintenance-screen="true">
+                <div class="maint-icon">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                    </svg>
+                </div>
+                <h1><?= htmlspecialchars($storeName) ?> vuelve pronto</h1>
+                <p><?= nl2br(htmlspecialchars($message)) ?></p>
+
+                <?php if ($storeEmail || $storePhone): ?>
                     <div class="maint-contact">
                         <?php if ($storeEmail): ?><div>Correo: <?= htmlspecialchars($storeEmail) ?></div><?php endif; ?>
                         <?php if ($storePhone): ?><div>Atención: <?= htmlspecialchars($storePhone) ?></div><?php endif; ?>
-                        <div style="margin-top: 12px;"><a href="<?= htmlspecialchars($baseUrl) ?>/admin/login" style="color: #008060; font-weight: 600; text-decoration: none;">Acceso Administrador</a></div>
                     </div>
-                </div>
-            </body>
-            </html>
-            <?php
-            exit;
-        }
+                <?php endif; ?>
+            </div>
+        </body>
+        </html>
+        <?php
+        exit;
     }
 
     private function getCurrency(): array {
