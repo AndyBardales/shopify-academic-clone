@@ -157,6 +157,7 @@ try {
 // 3. Inicializar Sesión y Plugins
 \ShopCMS\Core\Auth::init();
 \ShopCMS\Core\Database::ensureSoftDeleteSchema();
+\ShopCMS\Core\Database::ensurePerformanceIndexes();
 \ShopCMS\Core\PluginManager::loadActivePlugins();
 \ShopCMS\Core\PluginManager::doAction('init');
 

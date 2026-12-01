@@ -9,6 +9,9 @@ class ContentManager {
             return;
         }
         self::$schemaChecked = true;
+        if (Settings::getRaw('schema_content_v1', '') === '1') {
+            return;
+        }
         try {
             $pdo = Database::getInstance();
             $pagesTable = Database::table('pages');
@@ -37,6 +40,7 @@ class ContentManager {
                     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
             ");
+            Settings::saveMany(['schema_content_v1' => '1']);
         } catch (\Throwable $e) {
             // Ignorar si BD no responde en pruebas aisladas
         }
@@ -76,6 +80,29 @@ class ContentManager {
             return Database::fetchAll("SELECT * FROM " . Database::table('newsletter_subscribers') . " ORDER BY id DESC");
         } catch (\Throwable $e) {
             return [];
+        }
+    }
+
+    public static function getSubscribersPaginated(int $page = 1, int $perPage = 25): array {
+        self::ensureSchema();
+        $page = max(1, $page);
+        $perPage = max(1, min(100, $perPage));
+        $offset = ($page - 1) * $perPage;
+        try {
+            $table = Database::table('newsletter_subscribers');
+            $total = (int)(Database::fetch("SELECT COUNT(*) AS cnt FROM {$table}")['cnt'] ?? 0);
+            $activeCount = (int)(Database::fetch("SELECT COUNT(*) AS cnt FROM {$table} WHERE status = 'active'")['cnt'] ?? 0);
+            $rows = Database::fetchAll("SELECT * FROM {$table} ORDER BY id DESC LIMIT {$perPage} OFFSET {$offset}");
+            return [
+                'items' => $rows,
+                'total' => $total,
+                'active_count' => $activeCount,
+                'page' => $page,
+                'per_page' => $perPage,
+                'total_pages' => max(1, (int)ceil($total / $perPage)),
+            ];
+        } catch (\Throwable $e) {
+            return ['items' => [], 'total' => 0, 'active_count' => 0, 'page' => 1, 'per_page' => $perPage, 'total_pages' => 1];
         }
     }
 

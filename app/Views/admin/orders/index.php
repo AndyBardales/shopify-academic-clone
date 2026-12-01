@@ -236,6 +236,7 @@ $buildOrderUrl = function(array $overrides = []) use ($baseUrl, $currentFilter, 
             </tbody>
         </table>
     </div>
+    <?php require dirname(__DIR__) . '/partials/pagination.php'; ?>
 </div>
 
 <script>

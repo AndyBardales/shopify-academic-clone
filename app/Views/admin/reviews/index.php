@@ -422,6 +422,7 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
+        <?php require dirname(__DIR__) . '/partials/pagination.php'; ?>
     </div>
 
     <!-- COLUMNA DERECHA: PANEL INTELIGENTE (TERMÓMETRO DE CALIDAD / RESPONDER RESEÑA) -->

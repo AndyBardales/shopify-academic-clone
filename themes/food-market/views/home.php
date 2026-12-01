@@ -94,15 +94,7 @@ ob_start(); ?>
                     <article class="market-product-card">
                         <div class="card-img-wrap">
                             <span class="product-badge-fresh">Garantizado</span>
-                            <?php if (!empty($img)): ?>
-                                <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$img, $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($prod['name']) ?>">
-                            <?php else: ?>
-                                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                                    <polyline points="21 15 16 10 5 21"></polyline>
-                                </svg>
-                            <?php endif; ?>
+                            <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::productImageUrl((string)$img, $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($prod['name']) ?>" loading="lazy">
                         </div>
 
                         <div class="product-info">

@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS `{prefix}users` (
     `role` ENUM('admin', 'staff', 'customer') DEFAULT 'customer',
     `is_active` TINYINT(1) NOT NULL DEFAULT 1,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_users_role_active` (`role`, `is_active`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 2. Tabla de Opciones / Ajustes del Sistema
@@ -64,6 +65,9 @@ CREATE TABLE IF NOT EXISTS `{prefix}products` (
     `featured_image` VARCHAR(255) NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_products_active_cat_price` (`is_active`, `category_id`, `price`),
+    INDEX `idx_products_active_track_qty` (`is_active`, `track_quantity`, `quantity`),
+    INDEX `idx_products_sku` (`sku`),
     FOREIGN KEY (`category_id`) REFERENCES `{prefix}categories`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -96,6 +100,8 @@ CREATE TABLE IF NOT EXISTS `{prefix}product_variants` (
     `description` TEXT NULL,
     `specs` TEXT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_variants_product_qty` (`product_id`, `quantity`),
+    INDEX `idx_variants_sku` (`sku`),
     FOREIGN KEY (`product_id`) REFERENCES `{prefix}products`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -157,6 +163,14 @@ CREATE TABLE IF NOT EXISTS `{prefix}orders` (
     `notes` TEXT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_orders_status_created` (`status`, `created_at`),
+    INDEX `idx_orders_created_at` (`created_at`),
+    INDEX `idx_orders_payment_status` (`payment_status`),
+    INDEX `idx_orders_customer_email` (`customer_email`),
+    INDEX `idx_orders_coupon_code` (`coupon_code`),
+    INDEX `idx_orders_customer_created` (`customer_id`, `created_at`),
+    INDEX `idx_orders_status_pay_total` (`status`, `payment_status`, `total`),
+    INDEX `idx_orders_created_status_pay_total` (`created_at`, `status`, `payment_status`, `total`),
     FOREIGN KEY (`customer_id`) REFERENCES `{prefix}users`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -172,6 +186,7 @@ CREATE TABLE IF NOT EXISTS `{prefix}order_items` (
     `price` DECIMAL(10,2) NOT NULL,
     `quantity` INT NOT NULL DEFAULT 1,
     `total` DECIMAL(10,2) NOT NULL,
+    INDEX `idx_order_items_order_product` (`order_id`, `product_id`),
     FOREIGN KEY (`order_id`) REFERENCES `{prefix}orders`(`id`) ON DELETE CASCADE,
     FOREIGN KEY (`product_id`) REFERENCES `{prefix}products`(`id`) ON DELETE SET NULL,
     FOREIGN KEY (`variant_id`) REFERENCES `{prefix}product_variants`(`id`) ON DELETE SET NULL
@@ -185,6 +200,7 @@ CREATE TABLE IF NOT EXISTS `{prefix}order_history` (
     `comment` TEXT NULL,
     `actor` VARCHAR(50) NOT NULL DEFAULT 'system',
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_order_history_order_created` (`order_id`, `created_at`),
     FOREIGN KEY (`order_id`) REFERENCES `{prefix}orders`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -226,6 +242,11 @@ CREATE TABLE IF NOT EXISTS `{prefix}reviews` (
     `updated_at` DATETIME NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX `idx_review_order_product` (`order_id`, `product_id`),
+    INDEX `idx_reviews_product_status_created` (`product_id`, `status`, `created_at`),
+    INDEX `idx_reviews_status_rating_created` (`status`, `rating`, `created_at`),
+    INDEX `idx_reviews_customer_email` (`customer_email`),
+    INDEX `idx_reviews_customer_id` (`customer_id`),
+    INDEX `idx_reviews_featured_id` (`is_featured`, `id`),
     FOREIGN KEY (`product_id`) REFERENCES `{prefix}products`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -267,6 +288,8 @@ CREATE TABLE IF NOT EXISTS `{prefix}inventory_movements` (
     `reference` VARCHAR(100) NULL,
     `note` VARCHAR(255) NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_inv_mov_created` (`created_at`),
+    INDEX `idx_inv_mov_product_created` (`product_id`, `created_at`),
     FOREIGN KEY (`product_id`) REFERENCES `{prefix}products`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -289,7 +312,8 @@ CREATE TABLE IF NOT EXISTS `{prefix}newsletter_subscribers` (
     `customer_id` INT NULL,
     `source` VARCHAR(60) NOT NULL DEFAULT 'footer',
     `status` ENUM('active', 'unsubscribed') NOT NULL DEFAULT 'active',
-    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_newsletter_created` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

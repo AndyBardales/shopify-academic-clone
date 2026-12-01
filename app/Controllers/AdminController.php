@@ -229,41 +229,86 @@ class AdminController {
     public function products(): void {
         $search = trim($_GET['q'] ?? '');
         $statusFilter = $_GET['status'] ?? '';
+        $page = max(1, (int)($_GET['page'] ?? 1));
+        $perPage = 25;
 
-        $sql = "SELECT p.*, c.name as category_name, 
-                       (SELECT COUNT(*) FROM " . Database::table('product_variants') . " v WHERE v.product_id = p.id) as variants_count 
-                FROM " . Database::table('products') . " p 
-                LEFT JOIN " . Database::table('categories') . " c ON p.category_id = c.id
-                WHERE 1=1";
+        $whereSql = " WHERE 1=1";
         $params = [];
 
         if (!empty($search)) {
-            $sql .= " AND (p.name LIKE ? OR p.sku LIKE ?)";
+            $whereSql .= " AND (p.name LIKE ? OR p.sku LIKE ?)";
             $params[] = "%{$search}%";
             $params[] = "%{$search}%";
         }
 
         if ($statusFilter === 'active') {
-            $sql .= " AND p.is_active = 1";
+            $whereSql .= " AND p.is_active = 1";
         } elseif ($statusFilter === 'disabled') {
-            $sql .= " AND p.is_active = 0";
+            $whereSql .= " AND p.is_active = 0";
         }
 
-        $sql .= " ORDER BY p.id DESC";
+        $totalFiltered = (int)(Database::fetch(
+            "SELECT COUNT(*) AS cnt FROM " . Database::table('products') . " p" . $whereSql,
+            $params
+        )['cnt'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalFiltered / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
 
-        $products = Database::fetchAll($sql, $params);
-        $currency = Database::fetch("SELECT setting_value FROM " . Database::table('settings') . " WHERE setting_key = 'store_currency_symbol'")['setting_value'] ?? '$';
+        $products = Database::fetchAll(
+            "SELECT p.*, c.name AS category_name
+             FROM " . Database::table('products') . " p
+             LEFT JOIN " . Database::table('categories') . " c ON p.category_id = c.id"
+            . $whereSql
+            . " ORDER BY p.id DESC LIMIT {$perPage} OFFSET {$offset}",
+            $params
+        );
 
-        $totalActive = Database::fetch("SELECT COUNT(*) as count FROM " . Database::table('products') . " WHERE is_active = 1")['count'] ?? 0;
-        $totalDisabled = Database::fetch("SELECT COUNT(*) as count FROM " . Database::table('products') . " WHERE is_active = 0")['count'] ?? 0;
+        // Conteo de variantes por lote solo para la página actual
+        $varCounts = [];
+        if (!empty($products)) {
+            $pIds = array_map(static fn($r) => (int)$r['id'], $products);
+            $ph = implode(',', array_fill(0, count($pIds), '?'));
+            $vRows = Database::fetchAll(
+                "SELECT product_id, COUNT(*) AS cnt FROM " . Database::table('product_variants') . " WHERE product_id IN ({$ph}) GROUP BY product_id",
+                $pIds
+            );
+            foreach ($vRows as $vr) {
+                $varCounts[(int)$vr['product_id']] = (int)$vr['cnt'];
+            }
+        }
+        foreach ($products as &$pr) {
+            $pr['variants_count'] = $varCounts[(int)$pr['id']] ?? 0;
+        }
+        unset($pr);
+
+        $currency = Settings::get('store_currency_symbol', '$');
+
+        $statusRows = Database::fetchAll("SELECT is_active, COUNT(*) AS cnt FROM " . Database::table('products') . " GROUP BY is_active");
+        $totalActive = 0;
+        $totalDisabled = 0;
+        foreach ($statusRows as $sr) {
+            if (!empty($sr['is_active'])) {
+                $totalActive += (int)$sr['cnt'];
+            } else {
+                $totalDisabled += (int)$sr['cnt'];
+            }
+        }
 
         $this->render('products/index', [
             'products' => $products,
             'search' => $search,
             'statusFilter' => $statusFilter,
-            'totalActive' => (int)$totalActive,
-            'totalDisabled' => (int)$totalDisabled,
-            'currency' => $currency
+            'totalActive' => $totalActive,
+            'totalDisabled' => $totalDisabled,
+            'currency' => $currency,
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $totalFiltered,
+                'total_pages' => $totalPages,
+                'param' => 'page',
+            ],
         ]);
     }
 
@@ -1347,38 +1392,69 @@ class AdminController {
         $statusFilter = $_GET['status'] ?? '';
         $paymentFilter = $_GET['payment'] ?? '';
         $search = trim($_GET['q'] ?? '');
+        $page = max(1, (int)($_GET['page'] ?? 1));
+        $perPage = 25;
 
-        $sql = "SELECT o.*,
-                       (SELECT SUM(oi.quantity) FROM " . Database::table('order_items') . " oi WHERE oi.order_id = o.id) as total_items
-                FROM " . Database::table('orders') . " o
-                WHERE 1=1";
+        $whereSql = " WHERE 1=1";
         $params = [];
 
         if ($statusFilter === 'delivered') {
-            $sql .= " AND o.status IN ('delivered', 'completed')";
+            $whereSql .= " AND o.status IN ('delivered', 'completed')";
         } elseif (!empty($statusFilter) && isset(OrderWorkflow::statuses()[$statusFilter])) {
-            $sql .= " AND o.status = ?";
+            $whereSql .= " AND o.status = ?";
             $params[] = $statusFilter;
         }
 
         if (in_array($paymentFilter, ['unpaid', 'paid', 'refunded'], true)) {
-            $sql .= " AND o.payment_status = ?";
+            $whereSql .= " AND o.payment_status = ?";
             $params[] = $paymentFilter;
         }
 
         if ($search !== '') {
-            $sql .= " AND (o.order_number LIKE ? OR o.customer_name LIKE ? OR o.customer_email LIKE ? OR o.tracking_number LIKE ? OR o.carrier LIKE ?)";
+            $whereSql .= " AND (o.order_number LIKE ? OR o.customer_name LIKE ? OR o.customer_email LIKE ? OR o.tracking_number LIKE ? OR o.carrier LIKE ?)";
             $like = "%{$search}%";
             $params = array_merge($params, [$like, $like, $like, $like, $like]);
         }
 
-        $sql .= " ORDER BY o.id DESC";
-        $orders = Database::fetchAll($sql, $params);
-        $currency = Database::fetch("SELECT setting_value FROM " . Database::table('settings') . " WHERE setting_key = 'store_currency_symbol'")['setting_value'] ?? '$';
+        $ordersTable = Database::table('orders');
+        $totalFiltered = (int)(Database::fetch("SELECT COUNT(*) AS cnt FROM {$ordersTable} o" . $whereSql, $params)['cnt'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalFiltered / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
 
-        $allOrders = Database::fetchAll("SELECT status, payment_status, total FROM " . Database::table('orders'));
+        $orders = Database::fetchAll(
+            "SELECT o.* FROM {$ordersTable} o" . $whereSql . " ORDER BY o.id DESC LIMIT {$perPage} OFFSET {$offset}",
+            $params
+        );
+
+        // Calcular total_items en una sola consulta agrupada SOLO para los IDs de la página actual
+        if (!empty($orders)) {
+            $oIds = array_map(static fn($r) => (int)$r['id'], $orders);
+            $ph = implode(',', array_fill(0, count($oIds), '?'));
+            $itemRows = Database::fetchAll(
+                "SELECT order_id, COALESCE(SUM(quantity), 0) AS total_items FROM " . Database::table('order_items') . " WHERE order_id IN ({$ph}) GROUP BY order_id",
+                $oIds
+            );
+            $itemsMap = [];
+            foreach ($itemRows as $ir) {
+                $itemsMap[(int)$ir['order_id']] = (int)$ir['total_items'];
+            }
+            foreach ($orders as &$ord) {
+                $ord['total_items'] = $itemsMap[(int)$ord['id']] ?? 0;
+            }
+            unset($ord);
+        }
+
+        $currency = Settings::get('store_currency_symbol', '$');
+
+        // KPIs globales agregados directamente en SQL (evita cargar 150k+ filas en PHP)
+        $aggRows = Database::fetchAll("
+            SELECT status, payment_status, COUNT(*) AS cnt, COALESCE(SUM(total), 0) AS amt
+            FROM {$ordersTable}
+            GROUP BY status, payment_status
+        ");
         $counts = [
-            'all' => count($allOrders),
+            'all' => 0,
             'pending' => 0,
             'processing' => 0,
             'packing' => 0,
@@ -1391,16 +1467,19 @@ class AdminController {
         $inProgressCount = 0;
         $totalRevenue = 0.0;
 
-        foreach ($allOrders as $row) {
-            $st = $row['status'] === 'completed' ? 'delivered' : $row['status'];
+        foreach ($aggRows as $row) {
+            $cnt = (int)$row['cnt'];
+            $amt = (float)$row['amt'];
+            $counts['all'] += $cnt;
+            $st = $row['status'] === 'completed' ? 'delivered' : (string)$row['status'];
             if (isset($counts[$st])) {
-                $counts[$st]++;
+                $counts[$st] += $cnt;
             }
             if (in_array($st, ['pending', 'processing', 'packing', 'shipped', 'out_for_delivery'], true)) {
-                $inProgressCount++;
+                $inProgressCount += $cnt;
             }
             if (!in_array($st, ['cancelled', 'returned'], true)) {
-                $totalRevenue += (float)$row['total'];
+                $totalRevenue += $amt;
             }
         }
 
@@ -1413,7 +1492,14 @@ class AdminController {
             'inProgressCount' => $inProgressCount,
             'totalRevenue' => $totalRevenue,
             'currency' => $currency,
-            'pageTitle' => 'Gestión de Pedidos y Logística'
+            'pageTitle' => 'Gestión de Pedidos y Logística',
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $totalFiltered,
+                'total_pages' => $totalPages,
+                'param' => 'page',
+            ],
         ]);
     }
 
@@ -1557,55 +1643,54 @@ class AdminController {
         $statusFilter = $_GET['status'] ?? '';
         $search = trim($_GET['q'] ?? '');
         $today = date('Y-m-d');
+        $page = max(1, (int)($_GET['page'] ?? 1));
+        $perPage = 25;
 
-        $sql = "SELECT * FROM " . Database::table('coupons') . " WHERE 1=1";
+        $whereSql = " WHERE 1=1";
         $params = [];
 
         if (!empty($search)) {
-            $sql .= " AND (code LIKE ? OR description LIKE ?)";
+            $whereSql .= " AND (code LIKE ? OR description LIKE ?)";
             $params[] = "%{$search}%";
             $params[] = "%{$search}%";
         }
 
         if ($statusFilter === 'active') {
-            $sql .= " AND is_active = 1 AND (expires_at IS NULL OR expires_at >= ?) AND (usage_limit IS NULL OR usage_count < usage_limit)";
+            $whereSql .= " AND is_active = 1 AND (expires_at IS NULL OR expires_at >= ?) AND (usage_limit IS NULL OR usage_count < usage_limit)";
             $params[] = $today;
         } elseif ($statusFilter === 'expired') {
-            $sql .= " AND is_active = 1 AND ((expires_at IS NOT NULL AND expires_at < ?) OR (usage_limit IS NOT NULL AND usage_count >= usage_limit))";
+            $whereSql .= " AND is_active = 1 AND ((expires_at IS NOT NULL AND expires_at < ?) OR (usage_limit IS NOT NULL AND usage_count >= usage_limit))";
             $params[] = $today;
         } elseif ($statusFilter === 'disabled') {
-            $sql .= " AND is_active = 0";
+            $whereSql .= " AND is_active = 0";
         }
-        $sql .= " ORDER BY id DESC";
 
-        $coupons = Database::fetchAll($sql, $params);
-        $currency = Database::fetch("SELECT setting_value FROM " . Database::table('settings') . " WHERE setting_key = 'store_currency_symbol'")['setting_value'] ?? '$';
+        $couponsTable = Database::table('coupons');
+        $totalFiltered = (int)(Database::fetch("SELECT COUNT(*) AS cnt FROM {$couponsTable}" . $whereSql, $params)['cnt'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalFiltered / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
 
-        $allCoupons = Database::fetchAll("SELECT is_active, expires_at, usage_limit, usage_count FROM " . Database::table('coupons'));
-        $totalActive = 0;
-        $totalExpired = 0;
-        $totalDisabled = 0;
-        $totalUses = 0;
+        $coupons = Database::fetchAll(
+            "SELECT * FROM {$couponsTable}" . $whereSql . " ORDER BY id DESC LIMIT {$perPage} OFFSET {$offset}",
+            $params
+        );
+        $currency = Settings::get('store_currency_symbol', '$');
 
-        foreach ($allCoupons as $row) {
-            $totalUses += (int)($row['usage_count'] ?? 0);
-            if (empty($row['is_active'])) {
-                $totalDisabled++;
-            } else {
-                $isExp = !empty($row['expires_at']) && $row['expires_at'] < $today;
-                $isExh = !empty($row['usage_limit']) && (int)$row['usage_count'] >= (int)$row['usage_limit'];
-                if ($isExp || $isExh) {
-                    $totalExpired++;
-                } else {
-                    $totalActive++;
-                }
-            }
-        }
+        $cStats = Database::fetch("
+            SELECT
+                COUNT(*) AS total_all,
+                COALESCE(SUM(usage_count), 0) AS total_uses,
+                COALESCE(SUM(CASE WHEN is_active = 0 THEN 1 ELSE 0 END), 0) AS total_disabled,
+                COALESCE(SUM(CASE WHEN is_active = 1 AND ((expires_at IS NOT NULL AND expires_at < ?) OR (usage_limit IS NOT NULL AND usage_count >= usage_limit)) THEN 1 ELSE 0 END), 0) AS total_expired,
+                COALESCE(SUM(CASE WHEN is_active = 1 AND (expires_at IS NULL OR expires_at >= ?) AND (usage_limit IS NULL OR usage_count < usage_limit) THEN 1 ELSE 0 END), 0) AS total_active
+            FROM {$couponsTable}
+        ", [$today, $today]);
 
         $discountStats = Database::fetch("
-            SELECT COALESCE(SUM(discount_amount), 0) as total_discounted, COUNT(*) as orders_with_coupon
+            SELECT COALESCE(SUM(discount_amount), 0) AS total_discounted, COUNT(*) AS orders_with_coupon
             FROM " . Database::table('orders') . "
-            WHERE discount_amount > 0 AND status NOT IN ('cancelled', 'returned')
+            WHERE coupon_code IS NOT NULL AND coupon_code != '' AND discount_amount > 0 AND status NOT IN ('cancelled', 'returned')
         ");
 
         $this->render('coupons/index', [
@@ -1613,15 +1698,22 @@ class AdminController {
             'currency' => $currency,
             'search' => $search,
             'statusFilter' => $statusFilter,
-            'totalActive' => $totalActive,
-            'totalExpired' => $totalExpired,
-            'totalDisabled' => $totalDisabled,
-            'totalAll' => count($allCoupons),
-            'totalUses' => $totalUses,
+            'totalActive' => (int)($cStats['total_active'] ?? 0),
+            'totalExpired' => (int)($cStats['total_expired'] ?? 0),
+            'totalDisabled' => (int)($cStats['total_disabled'] ?? 0),
+            'totalAll' => (int)($cStats['total_all'] ?? 0),
+            'totalUses' => (int)($cStats['total_uses'] ?? 0),
             'totalDiscounted' => (float)($discountStats['total_discounted'] ?? 0),
             'ordersWithCoupon' => (int)($discountStats['orders_with_coupon'] ?? 0),
             'today' => $today,
-            'pageTitle' => 'Cupones y Descuentos'
+            'pageTitle' => 'Cupones y Descuentos',
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $totalFiltered,
+                'total_pages' => $totalPages,
+                'param' => 'page',
+            ],
         ]);
     }
 
@@ -1750,97 +1842,133 @@ class AdminController {
         $alertFilter = $_GET['alert'] ?? '';
         $categoryFilter = isset($_GET['category']) && $_GET['category'] !== '' ? (int)$_GET['category'] : 0;
         $search = trim($_GET['q'] ?? '');
+        $page = max(1, (int)($_GET['page'] ?? 1));
+        $perPage = 25;
 
-        $allProducts = Database::fetchAll("
-            SELECT p.*, c.name as category_name 
-            FROM " . Database::table('products') . " p
-            LEFT JOIN " . Database::table('categories') . " c ON p.category_id = c.id
+        $pTable = Database::table('products');
+        $vTable = Database::table('product_variants');
+        $cTable = Database::table('categories');
+
+        // Métricas globales en UNA sola pasada agregada (sin subconsultas correlacionadas EXISTS)
+        $varAggSub = "(SELECT product_id, MIN(quantity) AS min_vqty, SUM(price * GREATEST(0, quantity)) AS var_retail FROM {$vTable} GROUP BY product_id)";
+        $kpi = Database::fetch("
+            SELECT
+                COUNT(*) AS total_all,
+                COALESCE(SUM(CASE
+                    WHEN p.quantity <= 0 OR (p.has_variants = 1 AND vs.min_vqty IS NOT NULL AND vs.min_vqty <= 0)
+                    THEN 1 ELSE 0 END), 0) AS total_out,
+                COALESCE(SUM(CASE
+                    WHEN NOT (p.quantity <= 0 OR (p.has_variants = 1 AND vs.min_vqty IS NOT NULL AND vs.min_vqty <= 0))
+                         AND (p.quantity <= p.low_stock_threshold OR (p.has_variants = 1 AND vs.min_vqty IS NOT NULL AND vs.min_vqty <= p.low_stock_threshold))
+                    THEN 1 ELSE 0 END), 0) AS total_low,
+                COALESCE(SUM(GREATEST(0, p.quantity)), 0) AS total_units,
+                COALESCE(SUM(CASE WHEN p.has_variants = 1 THEN COALESCE(vs.var_retail, 0) ELSE p.price * GREATEST(0, p.quantity) END), 0) AS retail_value,
+                COALESCE(SUM(COALESCE(p.cost_price, 0) * GREATEST(0, p.quantity)), 0) AS cost_value
+            FROM {$pTable} p
+            LEFT JOIN {$varAggSub} vs ON vs.product_id = p.id
             WHERE p.track_quantity = 1 AND p.is_active = 1
-            ORDER BY (p.quantity <= p.low_stock_threshold) DESC, p.quantity ASC, p.id DESC
-        ");
+        ") ?: [];
 
-        $allVariants = Database::fetchAll("SELECT * FROM " . Database::table('product_variants') . " ORDER BY id ASC");
-        $variantsByProduct = [];
-        foreach ($allVariants as $v) {
-            $variantsByProduct[(int)$v['product_id']][] = $v;
-        }
-
+        $totalAll = (int)($kpi['total_all'] ?? 0);
+        $totalOut = (int)($kpi['total_out'] ?? 0);
+        $totalLow = (int)($kpi['total_low'] ?? 0);
         $counts = [
-            'all' => 0,
-            'low' => 0,
-            'out' => 0,
-            'ok'  => 0,
-            'total_units' => 0,
-            'retail_value' => 0.0,
-            'cost_value' => 0.0,
+            'all' => $totalAll,
+            'low' => $totalLow,
+            'out' => $totalOut,
+            'ok'  => max(0, $totalAll - $totalOut - $totalLow),
+            'total_units' => (int)($kpi['total_units'] ?? 0),
+            'retail_value' => (float)($kpi['retail_value'] ?? 0),
+            'cost_value' => (float)($kpi['cost_value'] ?? 0),
         ];
 
-        $filteredProducts = [];
+        $outCond = "(p.quantity <= 0 OR (p.has_variants = 1 AND vs.min_vqty IS NOT NULL AND vs.min_vqty <= 0))";
+        $lowCond = "(NOT {$outCond} AND (p.quantity <= p.low_stock_threshold OR (p.has_variants = 1 AND vs.min_vqty IS NOT NULL AND vs.min_vqty <= p.low_stock_threshold)))";
 
-        foreach ($allProducts as $p) {
+        $whereSql = " WHERE p.track_quantity = 1 AND p.is_active = 1";
+        $params = [];
+
+        if ($alertFilter === 'out') {
+            $whereSql .= " AND {$outCond}";
+        } elseif ($alertFilter === 'low') {
+            $whereSql .= " AND {$lowCond}";
+        } elseif ($alertFilter === 'ok') {
+            $whereSql .= " AND NOT {$outCond} AND NOT {$lowCond}";
+        }
+
+        if ($categoryFilter > 0) {
+            $whereSql .= " AND p.category_id = ?";
+            $params[] = $categoryFilter;
+        }
+
+        if ($search !== '') {
+            $whereSql .= " AND (p.name LIKE ? OR p.sku LIKE ? OR c.name LIKE ? OR EXISTS(SELECT 1 FROM {$vTable} vsrc WHERE vsrc.product_id = p.id AND (vsrc.title LIKE ? OR vsrc.sku LIKE ?)))";
+            $like = "%{$search}%";
+            $params = array_merge($params, [$like, $like, $like, $like, $like]);
+        }
+
+        $joinClause = " LEFT JOIN {$cTable} c ON p.category_id = c.id";
+        if ($alertFilter !== '') {
+            $joinClause .= " LEFT JOIN {$varAggSub} vs ON vs.product_id = p.id";
+        }
+
+        $totalFiltered = (int)(Database::fetch(
+            "SELECT COUNT(*) AS cnt FROM {$pTable} p{$joinClause}" . $whereSql,
+            $params
+        )['cnt'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalFiltered / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
+
+        $pageProducts = Database::fetchAll(
+            "SELECT p.*, c.name AS category_name
+             FROM {$pTable} p{$joinClause}"
+            . $whereSql
+            . " ORDER BY (p.quantity <= p.low_stock_threshold) DESC, p.quantity ASC, p.id DESC
+                LIMIT {$perPage} OFFSET {$offset}",
+            $params
+        );
+
+        // Traer variantes ÚNICAMENTE para los productos de la página actual
+        $variantsByProduct = [];
+        $varProdIds = [];
+        foreach ($pageProducts as $pp) {
+            if (!empty($pp['has_variants'])) {
+                $varProdIds[] = (int)$pp['id'];
+            }
+        }
+        if (!empty($varProdIds)) {
+            $ph = implode(',', array_fill(0, count($varProdIds), '?'));
+            $pageVars = Database::fetchAll("SELECT * FROM {$vTable} WHERE product_id IN ({$ph}) ORDER BY id ASC", $varProdIds);
+            foreach ($pageVars as $v) {
+                $variantsByProduct[(int)$v['product_id']][] = $v;
+            }
+        }
+
+        $filteredProducts = [];
+        foreach ($pageProducts as $p) {
             $pid = (int)$p['id'];
             $pVariants = (!empty($p['has_variants']) && !empty($variantsByProduct[$pid])) ? $variantsByProduct[$pid] : [];
-
-            if (!empty($pVariants)) {
-                $sumVarQty = array_sum(array_map(fn($x) => (int)$x['quantity'], $pVariants));
-                if ((int)$p['quantity'] !== $sumVarQty) {
-                    Database::update('products', ['quantity' => $sumVarQty], "id = :id", ['id' => $pid]);
-                    $p['quantity'] = $sumVarQty;
-                }
-            }
-
             $p['variants'] = $pVariants;
             $threshold = max(0, (int)$p['low_stock_threshold']);
             $qty = max(0, (int)$p['quantity']);
-
             $hasZeroVariant = false;
             $hasLowVariant = false;
-            if (!empty($pVariants)) {
-                foreach ($pVariants as $v) {
-                    $vq = (int)$v['quantity'];
-                    if ($vq <= 0) {
-                        $hasZeroVariant = true;
-                    } elseif ($vq <= $threshold) {
-                        $hasLowVariant = true;
-                    }
-                    $counts['retail_value'] += (float)$v['price'] * max(0, $vq);
+            foreach ($pVariants as $v) {
+                $vq = (int)$v['quantity'];
+                if ($vq <= 0) {
+                    $hasZeroVariant = true;
+                } elseif ($vq <= $threshold) {
+                    $hasLowVariant = true;
                 }
-            } else {
-                $counts['retail_value'] += (float)$p['price'] * $qty;
             }
-
-            $counts['total_units'] += $qty;
-            $counts['cost_value'] += (float)($p['cost_price'] ?? 0) * $qty;
-
             if ($qty <= 0 || $hasZeroVariant) {
                 $p['alert_state'] = 'out';
-                $counts['out']++;
             } elseif ($qty <= $threshold || $hasLowVariant) {
                 $p['alert_state'] = 'low';
-                $counts['low']++;
             } else {
                 $p['alert_state'] = 'ok';
-                $counts['ok']++;
             }
-            $counts['all']++;
-
-            // Aplicar filtros de vista
-            if ($alertFilter !== '' && $p['alert_state'] !== $alertFilter) {
-                continue;
-            }
-            if ($categoryFilter > 0 && (int)($p['category_id'] ?? 0) !== $categoryFilter) {
-                continue;
-            }
-            if ($search !== '') {
-                $haystack = strtolower($p['name'] . ' ' . ($p['sku'] ?? '') . ' ' . ($p['category_name'] ?? ''));
-                foreach ($pVariants as $v) {
-                    $haystack .= ' ' . strtolower($v['title'] . ' ' . ($v['sku'] ?? ''));
-                }
-                if (strpos($haystack, strtolower($search)) === false) {
-                    continue;
-                }
-            }
-
             $filteredProducts[] = $p;
         }
 
@@ -1849,8 +1977,8 @@ class AdminController {
             $movements = Database::fetchAll("
                 SELECT m.*, p.name as product_name, p.sku as product_sku, v.title as variant_title, v.sku as variant_sku
                 FROM " . Database::table('inventory_movements') . " m
-                INNER JOIN " . Database::table('products') . " p ON m.product_id = p.id
-                LEFT JOIN " . Database::table('product_variants') . " v ON m.variant_id = v.id
+                INNER JOIN {$pTable} p ON m.product_id = p.id
+                LEFT JOIN {$vTable} v ON m.variant_id = v.id
                 ORDER BY m.id DESC
                 LIMIT 20
             ");
@@ -1858,9 +1986,9 @@ class AdminController {
             $movements = [];
         }
 
-        $categories = Database::fetchAll("SELECT id, name FROM " . Database::table('categories') . " WHERE is_active = 1 ORDER BY name ASC");
-        $currency = Database::fetch("SELECT setting_value FROM " . Database::table('settings') . " WHERE setting_key = 'store_currency_symbol'")['setting_value'] ?? '$';
-        $globalLimit = (int)(Database::fetch("SELECT setting_value FROM " . Database::table('settings') . " WHERE setting_key = 'inventory_low_stock_limit'")['setting_value'] ?? 5);
+        $categories = Database::fetchAll("SELECT id, name FROM {$cTable} WHERE is_active = 1 ORDER BY name ASC");
+        $currency = Settings::get('store_currency_symbol', '$');
+        $globalLimit = (int)Settings::get('inventory_low_stock_limit', '5');
 
         $this->render('inventory/index', [
             'products' => $filteredProducts,
@@ -1872,7 +2000,14 @@ class AdminController {
             'search' => $search,
             'currency' => $currency,
             'globalLimit' => $globalLimit,
-            'pageTitle' => 'Inventario y Alertas de Stock'
+            'pageTitle' => 'Inventario y Alertas de Stock',
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $totalFiltered,
+                'total_pages' => $totalPages,
+                'param' => 'page',
+            ],
         ]);
     }
 
@@ -1985,71 +2120,116 @@ class AdminController {
         $statusFilter = $_GET['status'] ?? '';
         $ratingFilter = isset($_GET['rating']) && $_GET['rating'] !== '' ? (int)$_GET['rating'] : 0;
         $search = trim($_GET['q'] ?? '');
+        $page = max(1, (int)($_GET['page'] ?? 1));
+        $perPage = 25;
 
-        $sql = "SELECT r.*, 
-                       p.name as product_name, 
-                       p.slug as product_slug,
-                       ord.order_number,
-                       EXISTS(
-                           SELECT 1 FROM " . Database::table('orders') . " o
-                           INNER JOIN " . Database::table('order_items') . " oi ON oi.order_id = o.id
-                           WHERE (r.order_id = o.id OR LOWER(o.customer_email) = LOWER(r.customer_email))
-                             AND oi.product_id = r.product_id
-                             AND o.status IN ('delivered', 'completed')
-                       ) as is_verified_buyer
-                FROM " . Database::table('reviews') . " r
-                JOIN " . Database::table('products') . " p ON r.product_id = p.id
-                LEFT JOIN " . Database::table('orders') . " ord ON ord.id = r.order_id
-                WHERE 1=1";
+        $rTable = Database::table('reviews');
+        $pTable = Database::table('products');
+        $oTable = Database::table('orders');
+        $oiTable = Database::table('order_items');
+
+        $whereSql = " WHERE 1=1";
         $params = [];
 
         if (in_array($statusFilter, ['pending', 'approved', 'rejected', 'hidden'], true)) {
-            $sql .= " AND r.status = ?";
+            $whereSql .= " AND r.status = ?";
             $params[] = $statusFilter;
         }
         if ($ratingFilter >= 1 && $ratingFilter <= 5) {
-            $sql .= " AND r.rating = ?";
+            $whereSql .= " AND r.rating = ?";
             $params[] = $ratingFilter;
         }
-        if ($search !== '') {
-            $sql .= " AND (p.name LIKE ? OR r.customer_name LIKE ? OR r.customer_email LIKE ? OR r.title LIKE ? OR r.comment LIKE ? OR r.followup_comment LIKE ? OR ord.order_number LIKE ?)";
+        $needSearchJoins = ($search !== '');
+        if ($needSearchJoins) {
+            $whereSql .= " AND (p.name LIKE ? OR r.customer_name LIKE ? OR r.customer_email LIKE ? OR r.title LIKE ? OR r.comment LIKE ? OR r.followup_comment LIKE ? OR ord.order_number LIKE ?)";
             $like = "%{$search}%";
-            $params[] = $like;
-            $params[] = $like;
-            $params[] = $like;
-            $params[] = $like;
-            $params[] = $like;
-            $params[] = $like;
-            $params[] = $like;
+            $params = array_merge($params, [$like, $like, $like, $like, $like, $like, $like]);
         }
-        $sql .= " ORDER BY r.is_featured DESC, r.id DESC";
 
-        $reviews = Database::fetchAll($sql, $params);
+        $countJoin = $needSearchJoins
+            ? " LEFT JOIN {$pTable} p ON r.product_id = p.id LEFT JOIN {$oTable} ord ON ord.id = r.order_id"
+            : "";
+        $totalFiltered = (int)(Database::fetch("SELECT COUNT(*) AS cnt FROM {$rTable} r{$countJoin}" . $whereSql, $params)['cnt'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalFiltered / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
 
-        $allStatsRows = Database::fetchAll("SELECT rating, status, admin_reply FROM " . Database::table('reviews'));
+        // Deferred join: paginar primero sobre idx_reviews_featured_id (25 filas) y luego unir producto/pedido
+        if (!$needSearchJoins) {
+            $pageIds = array_map(
+                static fn($row) => (int)$row['id'],
+                Database::fetchAll(
+                    "SELECT r.id FROM {$rTable} r" . $whereSql . " ORDER BY r.is_featured DESC, r.id DESC LIMIT {$perPage} OFFSET {$offset}",
+                    $params
+                )
+            );
+            $reviews = [];
+            if (!empty($pageIds)) {
+                $ph = implode(',', array_fill(0, count($pageIds), '?'));
+                $reviews = Database::fetchAll(
+                    "SELECT r.*, p.name AS product_name, p.slug AS product_slug, ord.order_number, ord.status AS linked_order_status
+                     FROM {$rTable} r
+                     LEFT JOIN {$pTable} p ON r.product_id = p.id
+                     LEFT JOIN {$oTable} ord ON ord.id = r.order_id
+                     WHERE r.id IN ({$ph})
+                     ORDER BY r.is_featured DESC, r.id DESC",
+                    $pageIds
+                );
+            }
+        } else {
+            $reviews = Database::fetchAll(
+                "SELECT r.*, p.name AS product_name, p.slug AS product_slug, ord.order_number, ord.status AS linked_order_status
+                 FROM {$rTable} r
+                 LEFT JOIN {$pTable} p ON r.product_id = p.id
+                 LEFT JOIN {$oTable} ord ON ord.id = r.order_id"
+                . $whereSql
+                . " ORDER BY r.is_featured DESC, r.id DESC
+                    LIMIT {$perPage} OFFSET {$offset}",
+                $params
+            );
+        }
+
+        // Verificar compra confirmada SOLO sobre las 25 filas visibles (sin OR correlacionado sobre 150k pedidos)
+        foreach ($reviews as &$revItem) {
+            if (!empty($revItem['order_id']) && in_array((string)($revItem['linked_order_status'] ?? ''), ['delivered', 'completed'], true)) {
+                $revItem['is_verified_buyer'] = 1;
+            } else {
+                $vHit = Database::fetch("
+                    SELECT 1 AS ok
+                    FROM {$oTable} o
+                    INNER JOIN {$oiTable} oi ON oi.order_id = o.id
+                    WHERE o.customer_email = ? AND oi.product_id = ? AND o.status IN ('delivered', 'completed')
+                    LIMIT 1
+                ", [(string)($revItem['customer_email'] ?? ''), (int)$revItem['product_id']]);
+                $revItem['is_verified_buyer'] = $vHit ? 1 : 0;
+            }
+        }
+        unset($revItem);
+
+        // KPIs globales usando índice covering idx_reviews_status_rating_created
+        $statRows = Database::fetchAll("SELECT status, rating, COUNT(*) AS cnt FROM {$rTable} GROUP BY status, rating");
+        $repliedRow = Database::fetch("SELECT COUNT(*) AS cnt FROM {$rTable} WHERE status != 'hidden' AND admin_reply IS NOT NULL AND admin_reply != ''");
         $counts = ['all' => 0, 'approved' => 0, 'pending' => 0, 'rejected' => 0, 'hidden' => 0];
         $starBreakdown = [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0];
         $ratingSum = 0;
         $activeRatingCount = 0;
-        $repliedCount = 0;
+        $repliedCount = (int)($repliedRow['cnt'] ?? 0);
         $positiveCount = 0;
 
-        foreach ($allStatsRows as $row) {
-            $st = $row['status'];
-            $counts['all']++;
+        foreach ($statRows as $row) {
+            $st = (string)$row['status'];
+            $cnt = (int)$row['cnt'];
+            $counts['all'] += $cnt;
             if (isset($counts[$st])) {
-                $counts[$st]++;
+                $counts[$st] += $cnt;
             }
             if ($st !== 'hidden') {
                 $rt = max(1, min(5, (int)$row['rating']));
-                $starBreakdown[$rt]++;
-                $ratingSum += $rt;
-                $activeRatingCount++;
+                $starBreakdown[$rt] += $cnt;
+                $ratingSum += ($rt * $cnt);
+                $activeRatingCount += $cnt;
                 if ($rt >= 4) {
-                    $positiveCount++;
-                }
-                if (!empty(trim((string)($row['admin_reply'] ?? '')))) {
-                    $repliedCount++;
+                    $positiveCount += $cnt;
                 }
             }
         }
@@ -2068,7 +2248,14 @@ class AdminController {
             'avgRating' => $avgRating,
             'satisfactionPct' => $satisfactionPct,
             'repliedCount' => $repliedCount,
-            'pageTitle' => 'Reseñas y Calificaciones'
+            'pageTitle' => 'Reseñas y Calificaciones',
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $totalFiltered,
+                'total_pages' => $totalPages,
+                'param' => 'page',
+            ],
         ]);
     }
 
@@ -2575,82 +2762,116 @@ class AdminController {
     // MÓDULO DE GESTIÓN DE CLIENTES
     // ==========================================
     public function customers(): void {
-        // Auto-sincronizar clientes provenientes de pedidos o reseñas (compatible con ONLY_FULL_GROUP_BY)
+        $uTable = Database::table('users');
+        $oTable = Database::table('orders');
+
+        // Sincronización acotada y barata: solo actúa si existen pedidos huésped sin customer_id
         try {
-            Database::query("
-                INSERT IGNORE INTO " . Database::table('users') . " (name, email, password, phone, address, role, is_active, created_at)
-                SELECT MAX(o.customer_name), o.customer_email, '', MAX(o.customer_phone), MAX(o.shipping_address), 'customer', 1, MIN(o.created_at)
-                FROM " . Database::table('orders') . " o
-                WHERE o.customer_email != '' AND o.customer_email NOT IN (SELECT email FROM " . Database::table('users') . ")
-                GROUP BY o.customer_email
-            ");
-
-            Database::query("
-                INSERT IGNORE INTO " . Database::table('users') . " (name, email, password, phone, address, role, is_active, created_at)
-                SELECT MAX(r.customer_name), r.customer_email, '', NULL, NULL, 'customer', 1, MIN(r.created_at)
-                FROM " . Database::table('reviews') . " r
-                WHERE r.customer_email != '' AND r.customer_email NOT IN (SELECT email FROM " . Database::table('users') . ")
-                GROUP BY r.customer_email
-            ");
-
-            Database::query("
-                UPDATE " . Database::table('orders') . " o
-                INNER JOIN " . Database::table('users') . " u ON o.customer_email = u.email
-                SET o.customer_id = u.id
-                WHERE o.customer_id IS NULL
-            ");
-        } catch (\Exception $e) {
+            $hasUnlinked = Database::fetch("SELECT id FROM {$oTable} WHERE customer_id IS NULL LIMIT 1");
+            if ($hasUnlinked) {
+                $unlinkedOrders = Database::fetchAll("
+                    SELECT o.customer_email, MAX(o.customer_name) AS customer_name, MAX(o.customer_phone) AS customer_phone, MAX(o.shipping_address) AS shipping_address, MIN(o.created_at) AS created_at
+                    FROM {$oTable} o
+                    LEFT JOIN {$uTable} u ON u.email = o.customer_email
+                    WHERE o.customer_id IS NULL AND o.customer_email != '' AND u.id IS NULL
+                    GROUP BY o.customer_email
+                    LIMIT 200
+                ");
+                foreach ($unlinkedOrders as $uo) {
+                    Database::query(
+                        "INSERT IGNORE INTO {$uTable} (name, email, password, phone, address, role, is_active, created_at) VALUES (?, ?, '', ?, ?, 'customer', 1, ?)",
+                        [$uo['customer_name'], $uo['customer_email'], $uo['customer_phone'], $uo['shipping_address'], $uo['created_at']]
+                    );
+                }
+                Database::query("
+                    UPDATE {$oTable} o
+                    INNER JOIN {$uTable} u ON o.customer_email = u.email
+                    SET o.customer_id = u.id
+                    WHERE o.customer_id IS NULL
+                ");
+            }
+        } catch (\Throwable $e) {
             // Continuar si la BD aún no cuenta con alguna tabla
         }
 
         $search = trim($_GET['q'] ?? '');
         $statusFilter = $_GET['status'] ?? '';
+        $page = max(1, (int)($_GET['page'] ?? 1));
+        $perPage = 25;
 
-        $sql = "
-            SELECT 
-                u.id, 
-                u.name, 
-                u.email, 
-                u.phone, 
-                u.address, 
-                u.is_active,
-                u.created_at,
-                COUNT(o.id) as total_orders,
-                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled', 'returned') THEN o.total ELSE 0 END), 0) as total_spent,
-                MAX(o.created_at) as last_order_date
-            FROM " . Database::table('users') . " u
-            LEFT JOIN " . Database::table('orders') . " o ON (o.customer_id = u.id OR (o.customer_id IS NULL AND o.customer_email = u.email))
-            WHERE u.role = 'customer'
-        ";
+        $whereSql = " WHERE u.role = 'customer'";
         $params = [];
 
         if (!empty($search)) {
-            $sql .= " AND (u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)";
+            $whereSql .= " AND (u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)";
             $params[] = "%{$search}%";
             $params[] = "%{$search}%";
             $params[] = "%{$search}%";
         }
 
         if ($statusFilter === 'active') {
-            $sql .= " AND u.is_active = 1";
+            $whereSql .= " AND u.is_active = 1";
         } elseif ($statusFilter === 'disabled') {
-            $sql .= " AND u.is_active = 0";
+            $whereSql .= " AND u.is_active = 0";
         }
 
-        $sql .= " GROUP BY u.id, u.name, u.email, u.phone, u.address, u.is_active, u.created_at ORDER BY total_spent DESC, u.id DESC";
-        $customers = Database::fetchAll($sql, $params);
+        $totalFiltered = (int)(Database::fetch("SELECT COUNT(*) AS cnt FROM {$uTable} u" . $whereSql, $params)['cnt'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalFiltered / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
 
-        $currency = Database::fetch("SELECT setting_value FROM " . Database::table('settings') . " WHERE setting_key = 'store_currency_symbol'")['setting_value'] ?? '$';
-        $totalActive = (int)(Database::fetch("SELECT COUNT(*) as count FROM " . Database::table('users') . " WHERE role = 'customer' AND is_active = 1")['count'] ?? 0);
-        $totalDisabled = (int)(Database::fetch("SELECT COUNT(*) as count FROM " . Database::table('users') . " WHERE role = 'customer' AND is_active = 0")['count'] ?? 0);
+        $customers = Database::fetchAll(
+            "SELECT u.id, u.name, u.email, u.phone, u.address, u.is_active, u.created_at
+             FROM {$uTable} u"
+            . $whereSql
+            . " ORDER BY u.id DESC LIMIT {$perPage} OFFSET {$offset}",
+            $params
+        );
+
+        // Agregar pedidos y gasto total SOLO para los clientes de la página actual (evita JOIN masivo 25k x 150k)
+        $statsByCust = [];
+        if (!empty($customers)) {
+            $cIds = array_map(static fn($c) => (int)$c['id'], $customers);
+            $ph = implode(',', array_fill(0, count($cIds), '?'));
+            $oStats = Database::fetchAll("
+                SELECT
+                    customer_id,
+                    COUNT(*) AS total_orders,
+                    COALESCE(SUM(CASE WHEN status NOT IN ('cancelled', 'returned') THEN total ELSE 0 END), 0) AS total_spent,
+                    MAX(created_at) AS last_order_date
+                FROM {$oTable}
+                WHERE customer_id IN ({$ph})
+                GROUP BY customer_id
+            ", $cIds);
+            foreach ($oStats as $os) {
+                $statsByCust[(int)$os['customer_id']] = $os;
+            }
+        }
+        foreach ($customers as &$cust) {
+            $st = $statsByCust[(int)$cust['id']] ?? null;
+            $cust['total_orders'] = (int)($st['total_orders'] ?? 0);
+            $cust['total_spent'] = (float)($st['total_spent'] ?? 0);
+            $cust['last_order_date'] = $st['last_order_date'] ?? null;
+        }
+        unset($cust);
+
+        $currency = Settings::get('store_currency_symbol', '$');
+        $roleStats = Database::fetchAll("SELECT is_active, COUNT(*) AS cnt FROM {$uTable} WHERE role = 'customer' GROUP BY is_active");
+        $totalActive = 0;
+        $totalDisabled = 0;
+        foreach ($roleStats as $rs) {
+            if (!empty($rs['is_active'])) {
+                $totalActive += (int)$rs['cnt'];
+            } else {
+                $totalDisabled += (int)$rs['cnt'];
+            }
+        }
 
         $globalStats = Database::fetch("
-            SELECT 
-                COUNT(DISTINCT o.id) as total_orders,
-                COALESCE(SUM(CASE WHEN o.status NOT IN ('cancelled', 'returned') THEN o.total ELSE 0 END), 0) as total_spent
-            FROM " . Database::table('orders') . " o
-            INNER JOIN " . Database::table('users') . " u ON (o.customer_id = u.id OR (o.customer_id IS NULL AND o.customer_email = u.email))
-            WHERE u.role = 'customer'
+            SELECT
+                COUNT(*) AS total_orders,
+                COALESCE(SUM(CASE WHEN status NOT IN ('cancelled', 'returned') THEN total ELSE 0 END), 0) AS total_spent
+            FROM {$oTable}
         ");
 
         $this->render('customers/index', [
@@ -2663,7 +2884,14 @@ class AdminController {
             'totalOrdersSum' => (int)($globalStats['total_orders'] ?? 0),
             'totalSpentSum' => (float)($globalStats['total_spent'] ?? 0),
             'currency' => $currency,
-            'pageTitle' => 'Gestión de Clientes'
+            'pageTitle' => 'Gestión de Clientes',
+            'pagination' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $totalFiltered,
+                'total_pages' => $totalPages,
+                'param' => 'page',
+            ],
         ]);
     }
 
@@ -2827,7 +3055,8 @@ class AdminController {
     public function pages(): void {
         \ShopCMS\Core\ContentManager::ensureSchema();
         $pages = \ShopCMS\Core\ContentManager::getAllPages();
-        $subscribers = \ShopCMS\Core\ContentManager::getSubscribers();
+        $subPage = max(1, (int)($_GET['sub_page'] ?? 1));
+        $subData = \ShopCMS\Core\ContentManager::getSubscribersPaginated($subPage, 25);
         $editingPage = null;
         if (!empty($_GET['edit'])) {
             $editingPage = Database::fetch("SELECT * FROM " . Database::table('pages') . " WHERE id = ?", [(int)$_GET['edit']]);
@@ -2836,7 +3065,15 @@ class AdminController {
         $this->render('pages/index', [
             'pageTitle' => 'Páginas Legales y Boletín',
             'pages' => $pages,
-            'subscribers' => $subscribers,
+            'subscribers' => $subData['items'],
+            'subscribersTotal' => $subData['total'],
+            'subscribersPagination' => [
+                'page' => $subData['page'],
+                'per_page' => $subData['per_page'],
+                'total' => $subData['total'],
+                'total_pages' => $subData['total_pages'],
+                'param' => 'sub_page',
+            ],
             'editingPage' => $editingPage,
         ]);
     }

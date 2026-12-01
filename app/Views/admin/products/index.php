@@ -122,15 +122,7 @@
                         <tr style="<?= empty($p['is_active']) ? 'background: #FAFBFB;' : '' ?>">
                             <td>
                                 <div style="width: 44px; height: 44px; border-radius: 6px; background: #F3F4F6; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 1px solid #E5E7EB;">
-                                    <?php if (!empty($p['featured_image'])): ?>
-                                        <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$p['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>" style="width: 100%; height: 100%; object-fit: cover;">
-                                    <?php else: ?>
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                                            <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                                            <polyline points="21 15 16 10 5 21"></polyline>
-                                        </svg>
-                                    <?php endif; ?>
+                                    <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::productImageUrl($p['featured_image'] ?? '', $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>" style="width: 100%; height: 100%; object-fit: cover;" loading="lazy">
                                 </div>
                             </td>
                             <td>
@@ -243,6 +235,7 @@
             </tbody>
         </table>
     </div>
+    <?php require dirname(__DIR__) . '/partials/pagination.php'; ?>
 </div>
 
 <script>

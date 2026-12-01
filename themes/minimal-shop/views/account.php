@@ -202,11 +202,7 @@ $steps = OrderWorkflow::trackingSteps();
                                             <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px dashed var(--color-border); gap: 10px; flex-wrap: wrap;">
                                                 <div style="display: flex; align-items: center; gap: 12px;">
                                                     <div style="width: 44px; height: 44px; border-radius: 6px; background: #F3F4F6; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                                        <?php if (!empty($item['featured_image'])): ?>
-                                                            <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$item['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
-                                                        <?php else: ?>
-                                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.5"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
-                                                        <?php endif; ?>
+                                                        <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::productImageUrl($item['featured_image'] ?? '', $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($item['product_name'] ?? '') ?>" style="width: 100%; height: 100%; object-fit: cover;">
                                                     </div>
                                                     <div>
                                                         <div style="font-weight: 600; font-size: 13.5px; color: var(--color-text);">

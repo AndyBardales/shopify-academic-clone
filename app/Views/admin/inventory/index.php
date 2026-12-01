@@ -256,11 +256,7 @@ $buildInvUrl = function(array $overrides = []) use ($baseUrl, $alertFilter, $cat
                                     <td>
                                         <div style="display: flex; align-items: center; gap: 10px;">
                                             <div style="width: 38px; height: 38px; border-radius: 6px; background: #F3F4F6; border: 1px solid #E5E7EB; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                                <?php if (!empty($p['featured_image'])): ?>
-                                                    <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$p['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
-                                                <?php else: ?>
-                                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"></rect></svg>
-                                                <?php endif; ?>
+                                                <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::productImageUrl($p['featured_image'] ?? '', $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;" loading="lazy">
                                             </div>
                                             <div>
                                                 <a href="<?= $baseUrl ?>/admin/products/edit/<?= $pid ?>" style="font-weight: 700; color: #111827; text-decoration: none; font-size: 13.5px;">
@@ -372,6 +368,7 @@ $buildInvUrl = function(array $overrides = []) use ($baseUrl, $alertFilter, $cat
 
             <button type="submit" style="display:none;" aria-hidden="true"></button>
         </form>
+        <?php require dirname(__DIR__) . '/partials/pagination.php'; ?>
     </div>
 
     <!-- COLUMNA DERECHA: KARDEX / HISTORIAL DE MOVIMIENTOS DE INVENTARIO -->

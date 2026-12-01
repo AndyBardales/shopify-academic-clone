@@ -46,7 +46,7 @@ if (!function_exists('scms_wishlist_customer_ids')) {
                 'slug' => $r['slug'],
                 'price' => (float)$r['price'],
                 'currency' => $sym,
-                'image' => !empty($r['featured_image']) ? ThemeManager::resolveImageUrl((string)$r['featured_image'], $baseUrl) : '',
+                'image' => ThemeManager::productImageUrl($r['featured_image'] ?? '', $baseUrl),
                 'url' => $baseUrl . '/product/' . $r['slug'],
             ];
         }

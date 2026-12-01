@@ -126,7 +126,7 @@ class StorefrontExperience {
             } catch (\Throwable $e) {}
 
             $imgRaw = !empty($it['image']) ? (string)$it['image'] : (string)($meta['featured_image'] ?? '');
-            $imgUrl = $imgRaw !== '' ? ThemeManager::resolveImageUrl($imgRaw, $baseUrl) : '';
+            $imgUrl = ThemeManager::productImageUrl($imgRaw, $baseUrl);
             $prodUrl = ($meta && !empty($meta['slug'])) ? ($baseUrl . '/product/' . rawurlencode((string)$meta['slug'])) : ($baseUrl . '/catalog');
 
             $totalQty += $qty;
@@ -226,6 +226,9 @@ class StorefrontExperience {
             return;
         }
         self::$variantSchemaEnsured = true;
+        if (Settings::getRaw('schema_variant_rich_v1', '') === '1') {
+            return;
+        }
         try {
             $prodCols = array_column(Database::fetchAll("SHOW COLUMNS FROM " . Database::table('products')), 'Field');
             if (!in_array('specs', $prodCols, true)) {
@@ -241,6 +244,7 @@ class StorefrontExperience {
             if (!in_array('specs', $varCols, true)) {
                 Database::query("ALTER TABLE " . Database::table('product_variants') . " ADD COLUMN `specs` TEXT NULL AFTER `description`");
             }
+            Settings::saveMany(['schema_variant_rich_v1' => '1']);
         } catch (\Throwable $e) {
             // No bloquear flujo si no hay permisos DDL
         }
@@ -256,6 +260,9 @@ class StorefrontExperience {
             return;
         }
         self::$resetTableEnsured = true;
+        if (Settings::getRaw('schema_password_resets_v1', '') === '1') {
+            return;
+        }
         try {
             $table = Database::table('password_resets');
             Database::getInstance()->exec("
@@ -270,6 +277,7 @@ class StorefrontExperience {
                     INDEX `idx_reset_email` (`email`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             ");
+            Settings::saveMany(['schema_password_resets_v1' => '1']);
         } catch (\Throwable $e) {
         }
     }
@@ -284,6 +292,9 @@ class StorefrontExperience {
             return;
         }
         self::$reviewsSchemaEnsured = true;
+        if (Settings::getRaw('schema_reviews_v1', '') === '1') {
+            return;
+        }
         try {
             $table = Database::table('reviews');
             $cols = array_column(Database::fetchAll("SHOW COLUMNS FROM {$table}"), 'Field');
@@ -302,6 +313,7 @@ class StorefrontExperience {
             if (!in_array('updated_at', $cols, true)) {
                 Database::getInstance()->exec("ALTER TABLE {$table} ADD COLUMN `updated_at` DATETIME NULL AFTER `is_featured`");
             }
+            Settings::saveMany(['schema_reviews_v1' => '1']);
         } catch (\Throwable $e) {
         }
     }
@@ -847,7 +859,7 @@ class StorefrontExperience {
         $baseDesc = trim((string)($product['description'] ?? ''));
         $baseSpecsRaw = trim((string)($product['specs'] ?? ''));
         $baseFeaturedImg = trim((string)($product['featured_image'] ?? ''));
-        $defaultImgResolved = $baseFeaturedImg !== '' ? ThemeManager::resolveImageUrl($baseFeaturedImg, $baseUrl) : '';
+        $defaultImgResolved = ThemeManager::productImageUrl($baseFeaturedImg, $baseUrl);
 
         $enrichedVariants = [];
         foreach ($variants as $v) {

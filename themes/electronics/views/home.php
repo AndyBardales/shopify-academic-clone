@@ -73,15 +73,7 @@ ob_start(); ?>
             <?php foreach ($featProducts as $p): ?>
                 <div class="dense-card tech-card">
                     <div class="dense-card-image">
-                        <?php if (!empty($p['featured_image'])): ?>
-                            <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$p['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>">
-                        <?php else: ?>
-                            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.5">
-                                <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                                <line x1="8" y1="21" x2="16" y2="21"></line>
-                                <line x1="12" y1="17" x2="12" y2="21"></line>
-                            </svg>
-                        <?php endif; ?>
+                        <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::productImageUrl($p['featured_image'] ?? '', $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>" loading="lazy">
                     </div>
                     <div class="dense-sku">SKU: <?= htmlspecialchars($p['sku'] ?: 'TECH-ITEM') ?></div>
                     <a href="<?= $baseUrl ?>/product/<?= htmlspecialchars($p['slug']) ?>" class="dense-card-title">

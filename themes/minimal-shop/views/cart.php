@@ -48,9 +48,7 @@ ob_start(); ?>
                         <tr>
                             <td style="display: flex; align-items: center; gap: 14px;">
                                 <div style="width: 50px; height: 50px; background: #EEE; border-radius: 6px; overflow: hidden; flex-shrink: 0;">
-                                    <?php if (!empty($item['image'])): ?>
-                                        <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$item['image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" style="width: 100%; height: 100%; object-fit: cover;">
-                                    <?php endif; ?>
+                                    <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::productImageUrl($item['image'] ?? '', $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($item['name']) ?>" style="width: 100%; height: 100%; object-fit: cover;">
                                 </div>
                                 <div>
                                     <strong><?= htmlspecialchars($item['name']) ?></strong>

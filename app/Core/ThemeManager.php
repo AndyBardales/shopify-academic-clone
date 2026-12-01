@@ -461,6 +461,18 @@ class ThemeManager {
         return rtrim($baseUrl, '/') . '/' . ltrim($path, '/');
     }
 
+    public static function defaultProductImagePath(): string {
+        return 'assets/images/default-product.webp';
+    }
+
+    public static function productImageUrl(?string $path, string $baseUrl): string {
+        $clean = trim((string)$path);
+        if ($clean === '') {
+            return self::resolveImageUrl(self::defaultProductImagePath(), $baseUrl);
+        }
+        return self::resolveImageUrl($clean, $baseUrl);
+    }
+
     /**
      * Renderiza la galería múltiple interactiva con miniaturas y lightbox en la ficha de producto.
      */
@@ -497,6 +509,9 @@ class ThemeManager {
                 $pushSlide($v['image_url'], $prodName . ' - ' . (string)($v['title'] ?? ''));
             }
         }
+        if (empty($slides)) {
+            $pushSlide(self::defaultProductImagePath(), $prodName);
+        }
 
         $activeSrc = '';
         $initRaw = trim((string)$initialImage);
@@ -504,6 +519,8 @@ class ThemeManager {
             $activeSrc = self::resolveImageUrl($initRaw, $baseUrl);
         } elseif (!empty($slides)) {
             $activeSrc = $slides[0]['src'];
+        } else {
+            $activeSrc = self::productImageUrl('', $baseUrl);
         }
 
         $activeIdx = 0;

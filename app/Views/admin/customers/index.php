@@ -307,6 +307,7 @@
                 </tbody>
             </table>
         </div>
+        <?php require dirname(__DIR__) . '/partials/pagination.php'; ?>
     <?php endif; ?>
 </div>
 

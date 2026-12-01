@@ -187,11 +187,7 @@ $currentStep = (int)$stMeta['step'];
                                 <td>
                                     <div style="display: flex; align-items: center; gap: 12px;">
                                         <div style="width: 42px; height: 42px; border-radius: 6px; background: #F3F4F6; border: 1px solid #E5E7EB; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                            <?php if (!empty($item['featured_image'])): ?>
-                                                <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$item['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
-                                            <?php else: ?>
-                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"></rect></svg>
-                                            <?php endif; ?>
+                                            <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::productImageUrl($item['featured_image'] ?? '', $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="" style="width: 100%; height: 100%; object-fit: cover;">
                                         </div>
                                         <div>
                                             <strong><?= htmlspecialchars($item['product_name']) ?></strong>

@@ -43,7 +43,7 @@ if (!function_exists('scms_comparator_customer_items')) {
                     'sku' => $r['sku'] ?: 'N/A',
                     'stock' => (int)$r['quantity'],
                     'short_desc' => $r['short_description'] ?? '',
-                    'image' => !empty($r['featured_image']) ? ThemeManager::resolveImageUrl((string)$r['featured_image'], $baseUrl) : '',
+                    'image' => ThemeManager::productImageUrl($r['featured_image'] ?? '', $baseUrl),
                     'url' => $baseUrl . '/product/' . $r['slug'],
                 ];
             }

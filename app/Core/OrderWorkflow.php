@@ -308,6 +308,9 @@ class OrderWorkflow {
             return;
         }
         self::$proofSchemaChecked = true;
+        if (Settings::getRaw('schema_payment_proof_v1', '') === '1') {
+            return;
+        }
         try {
             $pdo = Database::getInstance();
             $table = Database::table('orders');
@@ -319,6 +322,7 @@ class OrderWorkflow {
             if (!$hasRef) {
                 $pdo->exec("ALTER TABLE {$table} ADD COLUMN `payment_reference` VARCHAR(120) NULL AFTER `payment_proof`");
             }
+            Settings::saveMany(['schema_payment_proof_v1' => '1']);
         } catch (\Throwable $e) {
             // Ignorar si BD no responde en pruebas aisladas
         }

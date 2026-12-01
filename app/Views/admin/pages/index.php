@@ -129,7 +129,7 @@
                     <h2 class="card-title">Suscriptores del Boletín</h2>
                     <div style="font-size: 12px; color: var(--color-text-secondary);">Correos capturados desde el footer de la tienda.</div>
                 </div>
-                <span class="badge badge-success"><?= count($subscribers ?? []) ?></span>
+                <span class="badge badge-success"><?= number_format((int)($subscribersTotal ?? count($subscribers ?? []))) ?></span>
             </div>
             <div style="overflow-x: auto;">
                 <table class="polaris-table">
@@ -169,6 +169,7 @@
                     </tbody>
                 </table>
             </div>
+            <?php $pagination = $subscribersPagination ?? null; require dirname(__DIR__) . '/partials/pagination.php'; ?>
         </div>
     </div>
 </div>

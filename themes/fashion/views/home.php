@@ -72,15 +72,7 @@ ob_start(); ?>
             <?php foreach ($featProducts as $p): ?>
                 <a href="<?= $baseUrl ?>/product/<?= htmlspecialchars($p['slug']) ?>" class="fashion-card">
                     <div class="fashion-card-image">
-                        <?php if (!empty($p['featured_image'])): ?>
-                            <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$p['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>">
-                        <?php else: ?>
-                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#D4D4D4" stroke-width="1.5">
-                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                                <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                                <polyline points="21 15 16 10 5 21"></polyline>
-                            </svg>
-                        <?php endif; ?>
+                        <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::productImageUrl($p['featured_image'] ?? '', $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>" loading="lazy">
                     </div>
                     <div class="fashion-card-info">
                         <div class="fashion-card-category"><?= htmlspecialchars($p['category_name'] ?? 'Pret-a-Porter') ?></div>

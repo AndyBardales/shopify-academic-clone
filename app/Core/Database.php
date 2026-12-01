@@ -93,7 +93,17 @@ class Database {
      * Garantiza de forma idempotente las columnas necesarias para borrado lógico,
      * reglas avanzadas de cupones y respuestas/destacado de reseñas.
      */
+    private static bool $softDeleteChecked = false;
+    private static bool $perfIndexesChecked = false;
+
     public static function ensureSoftDeleteSchema(): void {
+        if (self::$softDeleteChecked) {
+            return;
+        }
+        self::$softDeleteChecked = true;
+        if (Settings::getRaw('schema_soft_delete_v6', '') === '1') {
+            return;
+        }
         if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_soft_delete_schema_v6'])) {
             return;
         }
@@ -175,8 +185,110 @@ class Database {
             if (session_status() === PHP_SESSION_ACTIVE) {
                 $_SESSION['_soft_delete_schema_v6'] = true;
             }
+            Settings::saveMany(['schema_soft_delete_v6' => '1']);
         } catch (\Throwable $e) {
             // No bloquear la petición si la tabla aún no existe o falta permiso DDL
+        }
+    }
+
+    /**
+     * Garantiza de forma idempotente todos los índices compuestos de alto rendimiento
+     * verificando INFORMATION_SCHEMA.STATISTICS antes de ejecutar ALTER TABLE.
+     */
+    public static function ensurePerformanceIndexes(bool $force = false): void {
+        if (!$force && self::$perfIndexesChecked) {
+            return;
+        }
+        self::$perfIndexesChecked = true;
+        if (!$force && Settings::getRaw('schema_perf_indexes_v2', '') === '1') {
+            return;
+        }
+
+        try {
+            $pdo = self::getInstance();
+            $prefix = defined('DB_PREFIX') ? DB_PREFIX : 'shop_';
+            $dbName = defined('DB_NAME') ? DB_NAME : (string)$pdo->query("SELECT DATABASE()")->fetchColumn();
+
+            $existing = [];
+            $st = $pdo->prepare("
+                SELECT TABLE_NAME, INDEX_NAME
+                FROM INFORMATION_SCHEMA.STATISTICS
+                WHERE TABLE_SCHEMA = ?
+            ");
+            $st->execute([$dbName]);
+            foreach ($st->fetchAll() as $row) {
+                $existing[strtolower($row['TABLE_NAME'] . '.' . $row['INDEX_NAME'])] = true;
+            }
+
+            $existingTables = [];
+            foreach ($pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN) as $tName) {
+                $existingTables[strtolower((string)$tName)] = true;
+            }
+
+            $indexSpecs = [
+                'orders' => [
+                    'idx_orders_status_created'          => '(`status`, `created_at`)',
+                    'idx_orders_created_at'              => '(`created_at`)',
+                    'idx_orders_payment_status'          => '(`payment_status`)',
+                    'idx_orders_customer_email'          => '(`customer_email`)',
+                    'idx_orders_coupon_code'             => '(`coupon_code`)',
+                    'idx_orders_customer_created'        => '(`customer_id`, `created_at`)',
+                    'idx_orders_status_pay_total'        => '(`status`, `payment_status`, `total`)',
+                    'idx_orders_created_status_pay_total'=> '(`created_at`, `status`, `payment_status`, `total`)',
+                ],
+                'order_items' => [
+                    'idx_order_items_order_product' => '(`order_id`, `product_id`)',
+                ],
+                'order_history' => [
+                    'idx_order_history_order_created' => '(`order_id`, `created_at`)',
+                ],
+                'products' => [
+                    'idx_products_active_cat_price' => '(`is_active`, `category_id`, `price`)',
+                    'idx_products_active_track_qty' => '(`is_active`, `track_quantity`, `quantity`)',
+                    'idx_products_sku'              => '(`sku`)',
+                ],
+                'product_variants' => [
+                    'idx_variants_product_qty' => '(`product_id`, `quantity`)',
+                    'idx_variants_sku'         => '(`sku`)',
+                ],
+                'reviews' => [
+                    'idx_reviews_product_status_created' => '(`product_id`, `status`, `created_at`)',
+                    'idx_reviews_status_rating_created'  => '(`status`, `rating`, `created_at`)',
+                    'idx_reviews_customer_email'         => '(`customer_email`)',
+                    'idx_reviews_customer_id'            => '(`customer_id`)',
+                    'idx_reviews_featured_id'            => '(`is_featured`, `id`)',
+                ],
+                'users' => [
+                    'idx_users_role_active' => '(`role`, `is_active`, `created_at`)',
+                ],
+                'inventory_movements' => [
+                    'idx_inv_mov_created'         => '(`created_at`)',
+                    'idx_inv_mov_product_created' => '(`product_id`, `created_at`)',
+                ],
+                'newsletter_subscribers' => [
+                    'idx_newsletter_created' => '(`created_at`)',
+                ],
+            ];
+
+            foreach ($indexSpecs as $baseTable => $indexes) {
+                $fullTable = $prefix . $baseTable;
+                if (empty($existingTables[strtolower($fullTable)])) {
+                    continue;
+                }
+                $addClauses = [];
+                foreach ($indexes as $idxName => $colsSql) {
+                    if (empty($existing[strtolower($fullTable . '.' . $idxName)])) {
+                        $addClauses[] = "ADD INDEX `{$idxName}` {$colsSql}";
+                    }
+                }
+                if (!empty($addClauses)) {
+                    $pdo->exec("ALTER TABLE `{$fullTable}` " . implode(', ', $addClauses));
+                }
+            }
+
+            Settings::saveMany(['schema_perf_indexes_v1' => '1', 'schema_perf_indexes_v2' => '1']);
+        } catch (\Throwable $e) {
+            // No bloquear la petición si faltan permisos DDL o tabla aún no existe
         }
     }
 }

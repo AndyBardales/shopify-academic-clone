@@ -389,6 +389,7 @@ $ordersWithCoupon = $ordersWithCoupon ?? 0;
                 </tbody>
             </table>
         </div>
+        <?php require dirname(__DIR__) . '/partials/pagination.php'; ?>
     </div>
 
     <!-- COLUMNA DERECHA: FORMULARIO CREAR / EDITAR CUPÓN CON VISTA PREVIA EN VIVO -->

@@ -75,13 +75,7 @@ ob_start(); ?>
             <?php foreach ($featProducts as $p): ?>
                 <div class="product-card">
                     <div class="product-card-image">
-                        <?php if (!empty($p['featured_image'])): ?>
-                            <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::resolveImageUrl((string)$p['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>">
-                        <?php else: ?>
-                            <svg width="48" height="48" viewBox="0 0 24 24" fill="#CBD5E1">
-                                <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
-                            </svg>
-                        <?php endif; ?>
+                        <img src="<?= htmlspecialchars(\ShopCMS\Core\ThemeManager::productImageUrl($p['featured_image'] ?? '', $baseUrl), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($p['name']) ?>" loading="lazy">
                     </div>
                     <div class="product-card-content">
                         <div class="product-category"><?= htmlspecialchars($p['category_name'] ?? 'General') ?></div>

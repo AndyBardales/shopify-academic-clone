@@ -118,17 +118,14 @@ class StoreController {
 
         $categories = Database::fetchAll("
             SELECT c.*,
-                   (
-                       COALESCE((
-                           SELECT SUM(oi.quantity)
-                           FROM " . Database::table('order_items') . " oi
-                           INNER JOIN " . Database::table('products') . " pr ON oi.product_id = pr.id
-                           WHERE pr.category_id = c.id
-                       ), 0) * 10
-                       +
-                       (SELECT COUNT(*) FROM " . Database::table('products') . " pr2 WHERE pr2.category_id = c.id AND pr2.is_active = 1)
-                   ) as demand_score
+                   COALESCE(pc.active_products, 0) AS demand_score
             FROM " . Database::table('categories') . " c
+            LEFT JOIN (
+                SELECT category_id, COUNT(*) AS active_products
+                FROM " . Database::table('products') . "
+                WHERE is_active = 1
+                GROUP BY category_id
+            ) pc ON pc.category_id = c.id
             WHERE c.is_active = 1
             ORDER BY demand_score DESC, c.name ASC
         ");
@@ -192,21 +189,23 @@ class StoreController {
             $galleryImages = [];
         }
 
-        // Reseñas aprobadas (destacadas primero)
+        // Reseñas aprobadas (destacadas primero, tope paginado de 30 para mantener HTML ligero)
         StorefrontExperience::ensureReviewsSchema();
+        $revAgg = Database::fetch("
+            SELECT COUNT(*) AS cnt, COALESCE(AVG(rating), 0) AS avg_rating
+            FROM " . Database::table('reviews') . "
+            WHERE product_id = ? AND status = 'approved'
+        ", [$product['id']]);
         $reviews = Database::fetchAll("
             SELECT r.*, o.order_number
             FROM " . Database::table('reviews') . " r
             LEFT JOIN " . Database::table('orders') . " o ON r.order_id = o.id
             WHERE r.product_id = ? AND r.status = 'approved'
             ORDER BY r.is_featured DESC, r.id DESC
+            LIMIT 30
         ", [$product['id']]);
-        
-        $avgRating = 0;
-        if (!empty($reviews)) {
-            $sum = array_sum(array_column($reviews, 'rating'));
-            $avgRating = round($sum / count($reviews), 1);
-        }
+
+        $avgRating = !empty($revAgg['cnt']) ? round((float)$revAgg['avg_rating'], 1) : 0;
 
         ThemeManager::render('product', [
             'product' => $product,
@@ -232,7 +231,7 @@ class StoreController {
             $params[] = $customerId;
         }
         foreach (array_unique(array_filter(array_map(fn($e) => strtolower(trim((string)$e)), $emails))) as $email) {
-            $conditions[] = "LOWER(customer_email) = ?";
+            $conditions[] = "customer_email = ?";
             $params[] = $email;
         }
 
@@ -241,7 +240,7 @@ class StoreController {
         }
 
         $sql = "SELECT id FROM " . Database::table('orders') . " 
-                WHERE UPPER(coupon_code) = UPPER(?) 
+                WHERE coupon_code = ? 
                   AND status NOT IN ('cancelled', 'returned') 
                   AND (" . implode(' OR ', $conditions) . ") 
                 LIMIT 1";
@@ -1433,26 +1432,62 @@ class StoreController {
         $customer = \ShopCMS\Core\Auth::customer();
         $dbCustomer = Database::fetch("SELECT * FROM " . Database::table('users') . " WHERE id = ?", [$customer['id']]);
 
-        // Obtener historial de pedidos con artículos y línea de tiempo (Tracking)
+        // Obtener historial de pedidos con artículos y línea de tiempo en 3 consultas por lote (sin N+1 ni OR sobre NULL)
         $orders = Database::fetchAll("
-            SELECT * FROM " . Database::table('orders') . " 
-            WHERE customer_id = ? OR (customer_id IS NULL AND LOWER(customer_email) = LOWER(?)) 
+            SELECT * FROM " . Database::table('orders') . "
+            WHERE customer_id = ?
             ORDER BY id DESC
-        ", [$customer['id'], $customer['email']]);
+            LIMIT 20
+        ", [(int)$customer['id']]);
+        if (count($orders) < 20) {
+            $rem = 20 - count($orders);
+            $guestOrders = Database::fetchAll("
+                SELECT * FROM " . Database::table('orders') . "
+                WHERE customer_id IS NULL AND customer_email = ?
+                ORDER BY id DESC
+                LIMIT {$rem}
+            ", [$customer['email']]);
+            if (!empty($guestOrders)) {
+                $orders = array_merge($orders, $guestOrders);
+                usort($orders, static fn($a, $b) => (int)$b['id'] <=> (int)$a['id']);
+            }
+        }
 
-        foreach ($orders as &$order) {
-            $order['items'] = Database::fetchAll("
+        $orderIds = array_map(static fn($o) => (int)$o['id'], $orders);
+        $itemsByOrder = [];
+        $historyByOrder = [];
+        $deliveredAtByOrder = [];
+
+        if (!empty($orderIds)) {
+            $ph = implode(',', array_fill(0, count($orderIds), '?'));
+            $allOrderItems = Database::fetchAll("
                 SELECT oi.*, p.slug as product_slug, p.featured_image
                 FROM " . Database::table('order_items') . " oi
                 LEFT JOIN " . Database::table('products') . " p ON oi.product_id = p.id
-                WHERE oi.order_id = ?
-            ", [$order['id']]);
+                WHERE oi.order_id IN ({$ph})
+            ", $orderIds);
+            foreach ($allOrderItems as $it) {
+                $itemsByOrder[(int)$it['order_id']][] = $it;
+            }
 
-            $history = Database::fetchAll("
+            $allHistory = Database::fetchAll("
                 SELECT * FROM " . Database::table('order_history') . "
-                WHERE order_id = ?
+                WHERE order_id IN ({$ph})
                 ORDER BY id DESC
-            ", [$order['id']]);
+            ", $orderIds);
+            foreach ($allHistory as $h) {
+                $hOid = (int)$h['order_id'];
+                $historyByOrder[$hOid][] = $h;
+                if (!isset($deliveredAtByOrder[$hOid]) && in_array((string)$h['status'], ['delivered', 'completed'], true) && !empty($h['created_at'])) {
+                    $deliveredAtByOrder[$hOid] = (string)$h['created_at'];
+                }
+            }
+        }
+
+        foreach ($orders as &$order) {
+            $oid = (int)$order['id'];
+            $order['items'] = $itemsByOrder[$oid] ?? [];
+            $history = $historyByOrder[$oid] ?? [];
 
             if (empty($history)) {
                 $meta = OrderWorkflow::getStatusMeta($order['status']);
@@ -1467,16 +1502,28 @@ class StoreController {
         }
         unset($order);
 
-        // Reseñas hechas por el cliente (excluir las deshabilitadas/ocultas)
+        // Reseñas hechas por el cliente (excluir las deshabilitadas/ocultas, usando índice customer_id)
         StorefrontExperience::ensureReviewsSchema();
         $reviews = Database::fetchAll("
             SELECT r.*, p.name as product_name, p.slug as product_slug, o.order_number, o.status as order_status, o.updated_at as order_updated_at, o.created_at as order_created_at
             FROM " . Database::table('reviews') . " r
             INNER JOIN " . Database::table('products') . " p ON r.product_id = p.id
             LEFT JOIN " . Database::table('orders') . " o ON r.order_id = o.id
-            WHERE (r.customer_id = ? OR (r.customer_id IS NULL AND LOWER(r.customer_email) = LOWER(?))) AND r.status != 'hidden'
+            WHERE r.customer_id = ? AND r.status != 'hidden'
             ORDER BY r.id DESC
-        ", [(int)$customer['id'], $customer['email']]);
+            LIMIT 50
+        ", [(int)$customer['id']]);
+        if (empty($reviews)) {
+            $reviews = Database::fetchAll("
+                SELECT r.*, p.name as product_name, p.slug as product_slug, o.order_number, o.status as order_status, o.updated_at as order_updated_at, o.created_at as order_created_at
+                FROM " . Database::table('reviews') . " r
+                INNER JOIN " . Database::table('products') . " p ON r.product_id = p.id
+                LEFT JOIN " . Database::table('orders') . " o ON r.order_id = o.id
+                WHERE r.customer_id IS NULL AND r.customer_email = ? AND r.status != 'hidden'
+                ORDER BY r.id DESC
+                LIMIT 50
+            ", [$customer['email']]);
+        }
 
         $windowDays = StorefrontExperience::getReviewsWindowDays();
         $revByOrderProd = [];
@@ -1485,7 +1532,7 @@ class StoreController {
             $oid = !empty($revRow['order_id']) ? (int)$revRow['order_id'] : 0;
             $pid = (int)$revRow['product_id'];
             $deliveredAt = $oid > 0
-                ? StorefrontExperience::getOrderDeliveredAt($oid, (string)($revRow['order_updated_at'] ?: $revRow['order_created_at']))
+                ? ($deliveredAtByOrder[$oid] ?? (string)($revRow['order_updated_at'] ?: $revRow['order_created_at']))
                 : (string)$revRow['created_at'];
             $win = StorefrontExperience::isWithinReviewWindow($deliveredAt, $windowDays);
             $isBlockedMod = in_array((string)($revRow['status'] ?? ''), ['rejected', 'hidden'], true);
@@ -1505,7 +1552,7 @@ class StoreController {
             $isDelivered = in_array((string)$ordRef['status'], ['delivered', 'completed'], true);
             $ordWin = ['allowed' => false, 'days_left' => 0];
             if ($isDelivered) {
-                $dAt = StorefrontExperience::getOrderDeliveredAt($ordId, (string)($ordRef['updated_at'] ?: $ordRef['created_at']));
+                $dAt = $deliveredAtByOrder[$ordId] ?? (string)($ordRef['updated_at'] ?: $ordRef['created_at']);
                 $ordWin = StorefrontExperience::isWithinReviewWindow($dAt, $windowDays);
             }
             foreach ($ordRef['items'] as &$itRef) {

@@ -16,14 +16,31 @@ PluginManager::addAction('product_page_bottom', function ($product) {
         $catId = (int)($product['category_id'] ?? 0);
         $prodId = (int)$product['id'];
 
-        $related = Database::fetchAll("
-            SELECT p.*, c.name as category_name
-            FROM " . Database::table('products') . " p
-            LEFT JOIN " . Database::table('categories') . " c ON p.category_id = c.id
-            WHERE p.is_active = 1 AND p.id != {$prodId}
-            ORDER BY (p.category_id = {$catId}) DESC, p.created_at DESC
-            LIMIT 4
-        ");
+        $related = [];
+        if ($catId > 0) {
+            $related = Database::fetchAll("
+                SELECT p.*, c.name as category_name
+                FROM " . Database::table('products') . " p
+                LEFT JOIN " . Database::table('categories') . " c ON p.category_id = c.id
+                WHERE p.is_active = 1 AND p.category_id = ? AND p.id != ?
+                ORDER BY p.id DESC
+                LIMIT 4
+            ", [$catId, $prodId]);
+        }
+        if (count($related) < 4) {
+            $excludeIds = array_merge([$prodId], array_map(static fn($r) => (int)$r['id'], $related));
+            $ph = implode(',', array_fill(0, count($excludeIds), '?'));
+            $need = 4 - count($related);
+            $extra = Database::fetchAll("
+                SELECT p.*, c.name as category_name
+                FROM " . Database::table('products') . " p
+                LEFT JOIN " . Database::table('categories') . " c ON p.category_id = c.id
+                WHERE p.is_active = 1 AND p.id NOT IN ({$ph})
+                ORDER BY p.id DESC
+                LIMIT {$need}
+            ", $excludeIds);
+            $related = array_merge($related, $extra);
+        }
 
         if (empty($related)) {
             return;
@@ -57,11 +74,7 @@ PluginManager::addAction('product_page_bottom', function ($product) {
             <div style="background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 10px; padding: 14px; display: flex; flex-direction: column;">
                 <div style="height: 140px; background: #F3F4F6; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; overflow: hidden;">';
 
-            if (!empty($item['featured_image'])) {
-                echo '<img src="' . htmlspecialchars(ThemeManager::resolveImageUrl((string)$item['featured_image'], $baseUrl), ENT_QUOTES, 'UTF-8') . '" alt="' . $name . '" style="max-height: 100%; max-width: 100%; object-fit: cover;">';
-            } else {
-                echo '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
-            }
+            echo '<img src="' . htmlspecialchars(ThemeManager::productImageUrl($item['featured_image'] ?? '', $baseUrl), ENT_QUOTES, 'UTF-8') . '" alt="' . $name . '" style="max-height: 100%; max-width: 100%; object-fit: cover;" loading="lazy">';
 
             echo '
                 </div>
