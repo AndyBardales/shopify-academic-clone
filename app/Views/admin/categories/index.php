@@ -87,19 +87,37 @@ foreach ($categories as $cat) {
                 <span style="font-size: 13px; font-weight: 600; color: #374151;">Cargar plantilla de categorías:</span>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <form method="POST" action="<?= $baseUrl ?>/admin/categories/seed-preset?industry=fashion" style="display: inline;" onsubmit="return confirm('¿Cargar estructura de categorías para Moda y Ropa? No se eliminarán tus productos ni categorías existentes.');">
+                <form method="POST" action="<?= $baseUrl ?>/admin/categories/seed-preset?industry=fashion" style="display: inline;"
+                      data-scms-title="Cargar plantilla de Moda y Ropa"
+                      data-scms-badge="Plantilla de categorías"
+                      data-scms-confirm="¿Deseas agregar la estructura de categorías recomendada para tiendas de Moda y Ropa?"
+                      data-scms-note="No se eliminarán ni sobrescribirán tus productos ni categorías existentes."
+                      data-scms-confirm-text="Cargar estructura"
+                      data-scms-tone="primary">
                     <?= \ShopCMS\Core\Security::csrfField() ?>
                     <button type="submit" class="btn btn-secondary btn-sm" title="Categorías recomendadas para tiendas de ropa y moda">
                         Moda &amp; Ropa
                     </button>
                 </form>
-                <form method="POST" action="<?= $baseUrl ?>/admin/categories/seed-preset?industry=electronics" style="display: inline;" onsubmit="return confirm('¿Cargar estructura de categorías para Tecnología? No se eliminarán tus productos ni categorías existentes.');">
+                <form method="POST" action="<?= $baseUrl ?>/admin/categories/seed-preset?industry=electronics" style="display: inline;"
+                      data-scms-title="Cargar plantilla de Tecnología"
+                      data-scms-badge="Plantilla de categorías"
+                      data-scms-confirm="¿Deseas agregar la estructura de categorías recomendada para tiendas de Tecnología?"
+                      data-scms-note="No se eliminarán ni sobrescribirán tus productos ni categorías existentes."
+                      data-scms-confirm-text="Cargar estructura"
+                      data-scms-tone="primary">
                     <?= \ShopCMS\Core\Security::csrfField() ?>
                     <button type="submit" class="btn btn-secondary btn-sm" title="Categorías recomendadas para tiendas de tecnología">
                         Tecnología
                     </button>
                 </form>
-                <form method="POST" action="<?= $baseUrl ?>/admin/categories/seed-preset?industry=food" style="display: inline;" onsubmit="return confirm('¿Cargar estructura de categorías para Alimentos? No se eliminarán tus productos ni categorías existentes.');">
+                <form method="POST" action="<?= $baseUrl ?>/admin/categories/seed-preset?industry=food" style="display: inline;"
+                      data-scms-title="Cargar plantilla de Alimentos"
+                      data-scms-badge="Plantilla de categorías"
+                      data-scms-confirm="¿Deseas agregar la estructura de categorías recomendada para tiendas de Alimentos?"
+                      data-scms-note="No se eliminarán ni sobrescribirán tus productos ni categorías existentes."
+                      data-scms-confirm-text="Cargar estructura"
+                      data-scms-tone="primary">
                     <?= \ShopCMS\Core\Security::csrfField() ?>
                     <button type="submit" class="btn btn-secondary btn-sm" title="Categorías recomendadas para tiendas de alimentos">
                         Alimentos
@@ -239,7 +257,7 @@ foreach ($categories as $cat) {
                                         </svg>
                                     </button>
                                     <?php if ($parentActive): ?>
-                                        <form method="POST" action="<?= $baseUrl ?>/admin/categories/toggle/<?= $parent['id'] ?>" style="display: inline;" onsubmit="return confirmDisable('<?= htmlspecialchars(addslashes($parent['name'])) ?>', <?= count($children) ?>, <?= (int)$parent['products_count'] ?>);">
+                                        <form method="POST" action="<?= $baseUrl ?>/admin/categories/toggle/<?= $parent['id'] ?>" style="display: inline;" onsubmit="return confirmDisable(this, <?= htmlspecialchars(json_encode((string)$parent['name'], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>, <?= count($children) ?>, <?= (int)$parent['products_count'] ?>);">
                                             <?= \ShopCMS\Core\Security::csrfField() ?>
                                             <button type="submit" title="Deshabilitar categoría (borrado lógico)" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 4px; color: #B95000; padding: 5px 8px; font-size: 12px;">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -312,7 +330,7 @@ foreach ($categories as $cat) {
                                                     </svg>
                                                 </button>
                                                 <?php if ($childActive): ?>
-                                                    <form method="POST" action="<?= $baseUrl ?>/admin/categories/toggle/<?= $child['id'] ?>" style="display: inline;" onsubmit="return confirmDisable('<?= htmlspecialchars(addslashes($child['name'])) ?>', 0, <?= (int)$child['products_count'] ?>);">
+                                                    <form method="POST" action="<?= $baseUrl ?>/admin/categories/toggle/<?= $child['id'] ?>" style="display: inline;" onsubmit="return confirmDisable(this, <?= htmlspecialchars(json_encode((string)$child['name'], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>, 0, <?= (int)$child['products_count'] ?>);">
                                                         <?= \ShopCMS\Core\Security::csrfField() ?>
                                                         <button type="submit" title="Deshabilitar subcategoría (borrado lógico)" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 4px; color: #B95000; padding: 4px 7px; font-size: 11px;">
                                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -386,7 +404,7 @@ foreach ($categories as $cat) {
                                             </svg>
                                         </button>
                                         <?php if ($subActive): ?>
-                                            <form method="POST" action="<?= $baseUrl ?>/admin/categories/toggle/<?= $sub['id'] ?>" style="display: inline;" onsubmit="return confirmDisable('<?= htmlspecialchars(addslashes($sub['name'])) ?>', 0, <?= (int)$sub['products_count'] ?>);">
+                                            <form method="POST" action="<?= $baseUrl ?>/admin/categories/toggle/<?= $sub['id'] ?>" style="display: inline;" onsubmit="return confirmDisable(this, <?= htmlspecialchars(json_encode((string)$sub['name'], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>, 0, <?= (int)$sub['products_count'] ?>);">
                                                 <?= \ShopCMS\Core\Security::csrfField() ?>
                                                 <button type="submit" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 4px; color: #B95000; padding: 5px 8px; font-size: 12px;">
                                                     <span>Deshabilitar</span>
@@ -612,16 +630,32 @@ function resetForm() {
     }
 }
 
-function confirmDisable(name, childrenCount, productsCount) {
-    let msg = '¿Deshabilitar la categoría "' + name + '"?';
+function confirmDisable(form, name, childrenCount, productsCount) {
+    if (form && form.dataset && form.dataset.scmsConfirmed === '1') {
+        delete form.dataset.scmsConfirmed;
+        return true;
+    }
+    const parts = ['¿Deseas deshabilitar la categoría "' + name + '"?'];
     if (childrenCount > 0) {
-        msg += '\n\nTiene ' + childrenCount + ' subcategoría(s) asociadas (conservarán su estructura).';
+        parts.push('Tiene ' + childrenCount + ' subcategoría(s) asociadas que conservarán su estructura.');
     }
     if (productsCount > 0) {
-        msg += '\n\nTiene ' + productsCount + ' producto(s) vinculados que mantendrán su historial.';
+        parts.push('Tiene ' + productsCount + ' producto(s) vinculados que mantendrán su historial.');
     }
-    msg += '\n\nNo se mostrará en la tienda, pero podrás reactivarla en cualquier momento (borrado lógico).';
-    return confirm(msg);
+    window.scmsOpenConfirmModal({
+        title: 'Deshabilitar categoría',
+        badge: 'Borrado lógico',
+        message: parts.join('\n'),
+        note: 'No se mostrará en la tienda pública, pero podrás reactivarla en cualquier momento sin perder datos.',
+        confirmText: 'Sí, deshabilitar',
+        tone: 'warning',
+        onConfirm: function() {
+            if (!form) return;
+            form.dataset.scmsConfirmed = '1';
+            HTMLFormElement.prototype.submit.call(form);
+        }
+    });
+    return false;
 }
 
 function toggleCategoryGuide() {

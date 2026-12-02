@@ -117,7 +117,13 @@
                                         <?= $pl['is_active'] ? 'Desactivar' : 'Activar' ?>
                                     </button>
                                 </form>
-                                <form method="POST" action="<?= $baseUrl ?>/admin/plugins/delete/<?= $pl['slug'] ?>" style="display: inline;" onsubmit="return confirm('¿Eliminar permanentemente este plugin y sus archivos?');">
+                                <form method="POST" action="<?= $baseUrl ?>/admin/plugins/delete/<?= $pl['slug'] ?>" style="display: inline;"
+                                      data-scms-title="Eliminar plugin permanentemente"
+                                      data-scms-badge="Acción irreversible"
+                                      data-scms-confirm="¿Deseas eliminar el plugin «<?= htmlspecialchars((string)($pl['name'] ?? $pl['slug']), ENT_QUOTES, 'UTF-8') ?>» y todos sus archivos del servidor?"
+                                      data-scms-note="Si solo deseas pausar sus funciones temporalmente, utiliza el botón Desactivar."
+                                      data-scms-confirm-text="Eliminar plugin"
+                                      data-scms-tone="danger">
                                     <?= \ShopCMS\Core\Security::csrfField() ?>
                                     <button type="submit" class="btn btn-danger btn-sm">
                                         Eliminar

@@ -360,7 +360,13 @@ $ordersWithCoupon = $ordersWithCoupon ?? 0;
                                         </button>
 
                                         <?php if ($isActive): ?>
-                                            <form method="POST" action="<?= $baseUrl ?>/admin/coupons/toggle/<?= $c['id'] ?>" style="display: inline;" onsubmit="return confirm('¿Deshabilitar el cupón <?= htmlspecialchars(addslashes($c['code'])) ?>?\n\nYa no podrá aplicarse en el carrito, pero se conservará su historial de usos (borrado lógico).');">
+                                            <form method="POST" action="<?= $baseUrl ?>/admin/coupons/toggle/<?= $c['id'] ?>" style="display: inline;"
+                                                  data-scms-title="Deshabilitar cupón"
+                                                  data-scms-badge="Borrado lógico · <?= htmlspecialchars((string)$c['code'], ENT_QUOTES, 'UTF-8') ?>"
+                                                  data-scms-confirm="¿Deseas deshabilitar el cupón <?= htmlspecialchars((string)$c['code'], ENT_QUOTES, 'UTF-8') ?>?"
+                                                  data-scms-note="Ya no podrá aplicarse en el carrito, pero se conservará su historial de usos y podrás reactivarlo cuando quieras."
+                                                  data-scms-confirm-text="Deshabilitar cupón"
+                                                  data-scms-tone="warning">
                                                 <?= \ShopCMS\Core\Security::csrfField() ?>
                                                 <button type="submit" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 4px; color: #B95000;" title="Deshabilitar cupón (borrado lógico)">
                                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

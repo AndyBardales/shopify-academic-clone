@@ -74,7 +74,13 @@ $reviewStatusLabels = [
     <!-- ACCIÓN RÁPIDA DE ESTADO -->
     <div>
         <?php if ($isActive): ?>
-            <form method="POST" action="<?= $baseUrl ?>/admin/customers/toggle/<?= $customer['id'] ?>?redirect=view" style="display: inline;" onsubmit="return confirm('¿Deshabilitar la cuenta de <?= htmlspecialchars(addslashes($customer['name'])) ?>?\n\nNo podrá iniciar sesión ni comprar en la tienda, pero todo su historial de pedidos permanecerá intacto (borrado lógico).');">
+            <form method="POST" action="<?= $baseUrl ?>/admin/customers/toggle/<?= $customer['id'] ?>?redirect=view" style="display: inline;"
+                  data-scms-title="Deshabilitar cuenta de cliente"
+                  data-scms-badge="Borrado lógico"
+                  data-scms-confirm="¿Deseas deshabilitar la cuenta de <?= htmlspecialchars((string)$customer['name'], ENT_QUOTES, 'UTF-8') ?>?"
+                  data-scms-note="No podrá iniciar sesión ni comprar en la tienda, pero todo su historial de pedidos permanecerá intacto."
+                  data-scms-confirm-text="Deshabilitar cuenta"
+                  data-scms-tone="warning">
                 <?= \ShopCMS\Core\Security::csrfField() ?>
                 <button type="submit" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; color: #B95000;" title="Deshabilitar acceso del cliente">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

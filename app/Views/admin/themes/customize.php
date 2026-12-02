@@ -443,6 +443,156 @@ $previewProductPath = !empty($sampleProductSlug) ? '/product/' . $sampleProductS
         html[data-admin-theme="dark"] .guide-modal-card,
         html[data-admin-theme="dark"] .guide-step-box { background: #1E293B; border-color: #334155; color: #F1F5F9; }
         html[data-admin-theme="dark"] .studio-canvas-area { background: #0F172A; }
+
+        /* Modal de confirmación del Editor Visual (adaptable a todos los temas + modo claro/oscuro) */
+        .studio-confirm-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 10080;
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+        }
+        .studio-confirm-backdrop.is-open {
+            display: flex;
+        }
+        .studio-confirm-card {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            background: #FFFFFF;
+            color: #111827;
+            border: 1px solid #E5E7EB;
+            border-radius: 14px;
+            padding: 24px 24px 20px;
+            box-shadow: 0 24px 56px rgba(15, 23, 42, 0.28);
+            border-top: 4px solid var(--studio-theme-accent, #008060);
+        }
+        .studio-confirm-close {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            width: 30px;
+            height: 30px;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: #6B7280;
+            font-size: 20px;
+            line-height: 1;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .studio-confirm-close:hover { background: #F3F4F6; color: #111827; }
+        .studio-confirm-head {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            margin-bottom: 14px;
+            padding-right: 22px;
+        }
+        .studio-confirm-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 11px;
+            background: #FEF3C7;
+            color: #B45309;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .studio-confirm-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: #FEF3C7;
+            color: #92400E;
+            margin-bottom: 5px;
+        }
+        .studio-confirm-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--studio-theme-accent, #008060);
+            display: inline-block;
+        }
+        .studio-confirm-title {
+            margin: 0;
+            font-size: 16.5px;
+            font-weight: 700;
+            color: #111827;
+            line-height: 1.3;
+        }
+        .studio-confirm-desc {
+            margin: 0 0 14px;
+            font-size: 13.5px;
+            line-height: 1.55;
+            color: #4B5563;
+        }
+        .studio-confirm-note {
+            margin-bottom: 18px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: #F9FAFB;
+            border: 1px solid #E5E7EB;
+            font-size: 12.5px;
+            color: #374151;
+            line-height: 1.45;
+        }
+        .studio-confirm-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            padding-top: 14px;
+            border-top: 1px solid #E5E7EB;
+        }
+        .studio-modal-btn {
+            padding: 9px 16px;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: background-color 0.15s ease, opacity 0.15s ease;
+        }
+        .studio-modal-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+        .studio-modal-btn-cancel {
+            background: #FFFFFF;
+            color: #374151;
+            border-color: #D1D5DB;
+        }
+        .studio-modal-btn-cancel:hover { background: #F9FAFB; }
+        .studio-modal-btn-reset {
+            background: #D97706;
+            color: #FFFFFF;
+        }
+        .studio-modal-btn-reset:hover { background: #B45309; }
+
+        html[data-admin-theme="dark"] .studio-confirm-backdrop { background: rgba(2, 6, 23, 0.76); }
+        html[data-admin-theme="dark"] .studio-confirm-card { background: #1E293B; color: #F1F5F9; border-color: #334155; border-top-color: var(--studio-theme-accent, #10B981); }
+        html[data-admin-theme="dark"] .studio-confirm-title { color: #F8FAFC; }
+        html[data-admin-theme="dark"] .studio-confirm-desc { color: #CBD5E1; }
+        html[data-admin-theme="dark"] .studio-confirm-close { color: #94A3B8; }
+        html[data-admin-theme="dark"] .studio-confirm-close:hover { background: #334155; color: #F8FAFC; }
+        html[data-admin-theme="dark"] .studio-confirm-icon { background: rgba(245, 158, 11, 0.18); color: #FCD34D; }
+        html[data-admin-theme="dark"] .studio-confirm-badge { background: rgba(245, 158, 11, 0.2); color: #FCD34D; }
+        html[data-admin-theme="dark"] .studio-confirm-note { background: #0F172A; border-color: #334155; color: #CBD5E1; }
+        html[data-admin-theme="dark"] .studio-confirm-actions { border-top-color: #334155; }
+        html[data-admin-theme="dark"] .studio-modal-btn-cancel { background: #0F172A; color: #E2E8F0; border-color: #475569; }
+        html[data-admin-theme="dark"] .studio-modal-btn-cancel:hover { background: #334155; }
     </style>
 </head>
 <body>
@@ -1593,8 +1743,41 @@ async function saveThemeConfig() {
     }
 }
 
-async function resetThemeConfig() {
-    if (!confirm('¿Restablecer los colores, textos y secciones de esta plantilla a su diseño original?')) return;
+function resetThemeConfig() {
+    openResetThemeModal();
+}
+
+function openResetThemeModal() {
+    const modal = document.getElementById('scms-studio-reset-modal');
+    const card = modal ? modal.querySelector('.studio-confirm-card') : null;
+    if (!modal) return;
+    const accent = (themeConfig && themeConfig.global && (themeConfig.global.color_primary || themeConfig.global.primary_color))
+        ? (themeConfig.global.color_primary || themeConfig.global.primary_color)
+        : '#008060';
+    if (card) card.style.setProperty('--studio-theme-accent', accent);
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+    const confirmBtn = document.getElementById('scms-studio-reset-confirm');
+    if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Sí, restablecer';
+        setTimeout(() => { try { confirmBtn.focus(); } catch (e) {} }, 30);
+    }
+}
+
+function closeResetThemeModal() {
+    const modal = document.getElementById('scms-studio-reset-modal');
+    if (!modal) return;
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+}
+
+async function confirmResetThemeConfig() {
+    const confirmBtn = document.getElementById('scms-studio-reset-confirm');
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Restableciendo...';
+    }
     try {
         const res = await fetch(BASE_URL + '/admin/themes/customize/' + encodeURIComponent(THEME_SLUG) + '/reset', {
             method: 'POST',
@@ -1611,11 +1794,28 @@ async function resetThemeConfig() {
         renderInspector();
         document.getElementById('preview-iframe').contentWindow.location.reload();
         updateHistoryButtons();
+        closeResetThemeModal();
         showToast('Plantilla restablecida a valores originales.');
     } catch (err) {
+        closeResetThemeModal();
         showToast('Error: ' + err.message);
+    } finally {
+        if (confirmBtn) {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = 'Sí, restablecer';
+        }
     }
 }
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        const rm = document.getElementById('scms-studio-reset-modal');
+        if (rm && rm.classList.contains('is-open')) {
+            e.preventDefault();
+            closeResetThemeModal();
+        }
+    }
+});
 
 window.addEventListener('beforeunload', function(e) {
     if (hasUnsaved) {
@@ -1630,6 +1830,38 @@ document.addEventListener('DOMContentLoaded', function() {
     updateHistoryButtons();
 });
 </script>
+
+<!-- MODAL DE CONFIRMACIÓN PARA RESTABLECER PLANTILLA (VÁLIDO PARA TODOS LOS TEMAS) -->
+<div id="scms-studio-reset-modal" class="studio-confirm-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="scms-studio-reset-title" onclick="if(event.target===this) closeResetThemeModal();">
+    <div class="studio-confirm-card">
+        <button type="button" class="studio-confirm-close" onclick="closeResetThemeModal()" aria-label="Cerrar">&times;</button>
+        <div class="studio-confirm-head">
+            <div class="studio-confirm-icon">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                    <path d="M3 3v5h5"></path>
+                </svg>
+            </div>
+            <div>
+                <span class="studio-confirm-badge">
+                    <span class="studio-confirm-dot"></span>
+                    <span>Plantilla · <?= htmlspecialchars($themeName) ?></span>
+                </span>
+                <h3 id="scms-studio-reset-title" class="studio-confirm-title">¿Restablecer al diseño original?</h3>
+            </div>
+        </div>
+        <p class="studio-confirm-desc">
+            Se restablecerán los colores, tipografía, textos, logotipo y orden de secciones de <strong><?= htmlspecialchars($themeName) ?></strong> a sus valores de fábrica.
+        </p>
+        <div class="studio-confirm-note">
+            Tus productos, categorías, pedidos y clientes no se eliminarán ni se verán afectados.
+        </div>
+        <div class="studio-confirm-actions">
+            <button type="button" class="studio-modal-btn studio-modal-btn-cancel" onclick="closeResetThemeModal()">Cancelar</button>
+            <button type="button" id="scms-studio-reset-confirm" class="studio-modal-btn studio-modal-btn-reset" onclick="confirmResetThemeConfig()">Sí, restablecer</button>
+        </div>
+    </div>
+</div>
 
 <!-- MODAL GUIA NUMERADA ¿COMO USAR? PARA SUBIDA DE LOGOTIPOS E IMAGENES -->
 <div id="scms-image-guide-modal" class="guide-modal-backdrop" onclick="if(event.target===this) closeImageGuideModal();">

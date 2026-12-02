@@ -17,8 +17,8 @@ $baseUrl = defined('APP_URL') ? APP_URL : '';
         } catch (e) {}
     })();
     </script>
-    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/polaris.css?v=20261130a">
-    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/shopcms-guard.css?v=20261130a">
+    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/polaris.css?v=20261202a">
+    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/shopcms-guard.css?v=20261202a">
 </head>
 <body>
 
@@ -184,6 +184,187 @@ $baseUrl = defined('APP_URL') ? APP_URL : '';
         ?>
     </main>
 </div>
+
+<!-- MODAL UNIFICADO DE CONFIRMACIÓN Y ALERTAS DEL PANEL ADMIN -->
+<div id="scms-action-modal" class="scms-modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="scms-modal-title" onclick="if(event.target===this) scmsCloseActionModal();">
+    <div class="scms-modal-dialog">
+        <button type="button" class="scms-modal-close" onclick="scmsCloseActionModal()" aria-label="Cerrar">&times;</button>
+        <div class="scms-modal-header">
+            <div id="scms-modal-icon" class="scms-modal-icon tone-warning"></div>
+            <div>
+                <span id="scms-modal-badge" class="scms-modal-badge tone-warning">Confirmación</span>
+                <h3 id="scms-modal-title" class="scms-modal-title">Confirmar acción</h3>
+            </div>
+        </div>
+        <div id="scms-modal-body" class="scms-modal-body"></div>
+        <div id="scms-modal-note" class="scms-modal-note"></div>
+        <div class="scms-modal-actions">
+            <button type="button" id="scms-confirm-cancel" class="scms-modal-btn scms-modal-btn-cancel" onclick="scmsCloseActionModal()">Cancelar</button>
+            <button type="button" id="scms-confirm-ok" class="scms-modal-btn scms-modal-btn-ok tone-warning">Confirmar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var activeOnConfirm = null;
+    var lastFocused = null;
+    var icons = {
+        danger: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>',
+        warning: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
+        primary: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>',
+        info: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>'
+    };
+
+    function setToneClass(el, baseClass, tone) {
+        if (!el) return;
+        el.className = baseClass + ' tone-' + (icons[tone] ? tone : 'warning');
+    }
+
+    function renderParagraphs(container, text) {
+        container.innerHTML = '';
+        String(text || '').split(/\n+/).forEach(function(line) {
+            var trimmed = line.trim();
+            if (!trimmed) return;
+            var p = document.createElement('p');
+            p.textContent = trimmed;
+            container.appendChild(p);
+        });
+    }
+
+    window.scmsCloseActionModal = function() {
+        var modal = document.getElementById('scms-action-modal');
+        if (!modal) return;
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+        activeOnConfirm = null;
+        if (lastFocused && typeof lastFocused.focus === 'function') {
+            try { lastFocused.focus(); } catch (e) {}
+        }
+        lastFocused = null;
+    };
+
+    window.scmsOpenConfirmModal = function(opts) {
+        opts = opts || {};
+        var modal = document.getElementById('scms-action-modal');
+        if (!modal) return;
+
+        var tone = opts.tone || 'warning';
+        var iconEl = document.getElementById('scms-modal-icon');
+        var badgeEl = document.getElementById('scms-modal-badge');
+        var titleEl = document.getElementById('scms-modal-title');
+        var bodyEl = document.getElementById('scms-modal-body');
+        var noteEl = document.getElementById('scms-modal-note');
+        var cancelBtn = document.getElementById('scms-confirm-cancel');
+        var okBtn = document.getElementById('scms-confirm-ok');
+
+        lastFocused = document.activeElement;
+        setToneClass(iconEl, 'scms-modal-icon', tone);
+        iconEl.innerHTML = icons[tone] || icons.warning;
+
+        setToneClass(badgeEl, 'scms-modal-badge', tone);
+        if (opts.badge) {
+            badgeEl.textContent = opts.badge;
+            badgeEl.style.display = 'inline-block';
+        } else {
+            badgeEl.style.display = 'none';
+        }
+
+        titleEl.textContent = opts.title || 'Confirmar acción';
+        renderParagraphs(bodyEl, opts.message || '');
+
+        if (opts.note) {
+            noteEl.textContent = opts.note;
+            noteEl.classList.add('is-visible');
+        } else {
+            noteEl.textContent = '';
+            noteEl.classList.remove('is-visible');
+        }
+
+        if (opts.alertOnly) {
+            cancelBtn.style.display = 'none';
+        } else {
+            cancelBtn.style.display = 'inline-flex';
+            cancelBtn.textContent = opts.cancelText || 'Cancelar';
+        }
+
+        setToneClass(okBtn, 'scms-modal-btn scms-modal-btn-ok', tone);
+        okBtn.textContent = opts.confirmText || (opts.alertOnly ? 'Entendido' : 'Confirmar');
+
+        activeOnConfirm = typeof opts.onConfirm === 'function' ? opts.onConfirm : null;
+
+        modal.classList.add('is-open');
+        modal.setAttribute('aria-hidden', 'false');
+        setTimeout(function() {
+            try { okBtn.focus(); } catch (e) {}
+        }, 30);
+    };
+
+    window.scmsOpenAlertModal = function(opts) {
+        opts = opts || {};
+        window.scmsOpenConfirmModal({
+            title: opts.title || 'Aviso',
+            badge: opts.badge || 'Atención',
+            message: opts.message || '',
+            note: opts.note || '',
+            confirmText: opts.buttonText || 'Entendido',
+            tone: opts.tone || 'warning',
+            alertOnly: true,
+            onConfirm: null
+        });
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+        var okBtn = document.getElementById('scms-confirm-ok');
+        if (okBtn) {
+            okBtn.addEventListener('click', function() {
+                var cb = activeOnConfirm;
+                window.scmsCloseActionModal();
+                if (cb) cb();
+            });
+        }
+    });
+
+    document.addEventListener('keydown', function(e) {
+        var modal = document.getElementById('scms-action-modal');
+        if (e.key === 'Escape' && modal && modal.classList.contains('is-open')) {
+            e.preventDefault();
+            window.scmsCloseActionModal();
+        }
+    });
+
+    // Intercepción declarativa para formularios con data-scms-confirm
+    document.addEventListener('submit', function(e) {
+        var form = e.target;
+        if (!form || !form.hasAttribute || !form.hasAttribute('data-scms-confirm')) {
+            return;
+        }
+        if (form.dataset.scmsConfirmed === '1') {
+            delete form.dataset.scmsConfirmed;
+            return;
+        }
+        e.preventDefault();
+        var submitter = e.submitter || null;
+        window.scmsOpenConfirmModal({
+            title: form.getAttribute('data-scms-title') || 'Confirmar acción',
+            badge: form.getAttribute('data-scms-badge') || '',
+            message: form.getAttribute('data-scms-confirm') || '',
+            note: form.getAttribute('data-scms-note') || '',
+            confirmText: form.getAttribute('data-scms-confirm-text') || 'Confirmar',
+            cancelText: form.getAttribute('data-scms-cancel-text') || 'Cancelar',
+            tone: form.getAttribute('data-scms-tone') || 'warning',
+            onConfirm: function() {
+                form.dataset.scmsConfirmed = '1';
+                if (typeof form.requestSubmit === 'function') {
+                    form.requestSubmit(submitter || undefined);
+                } else {
+                    HTMLFormElement.prototype.submit.call(form);
+                }
+            }
+        });
+    }, true);
+})();
+</script>
 
 <script>
 const SCMS_IMG_ALLOWED_EXT = ['webp', 'jpg', 'jpeg', 'png'];

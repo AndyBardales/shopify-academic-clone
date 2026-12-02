@@ -166,7 +166,16 @@ $defaultOpt2Preview = htmlspecialchars($product['option2_name'] ?? ($defaultOpt2
         }
         var f = input.files[0];
         if (f.size > 2 * 1024 * 1024) {
-            alert('La imagen excede 2 MB.');
+            if (typeof window.scmsOpenAlertModal === 'function') {
+                window.scmsOpenAlertModal({
+                    title: 'Imagen demasiado grande',
+                    badge: 'Límite de archivo',
+                    message: 'La imagen seleccionada supera el tamaño máximo permitido de 2 MB.',
+                    note: 'Comprime la imagen o elige un archivo más liviano en formato WebP, JPG o PNG.',
+                    buttonText: 'Entendido',
+                    tone: 'warning'
+                });
+            }
             input.value = '';
             pendingBulkFile = null;
             if (lbl) lbl.textContent = 'Foto compartida';

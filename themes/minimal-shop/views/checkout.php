@@ -203,7 +203,10 @@ function previewCheckoutVoucher(input) {
     }
     const file = input.files[0];
     if (file.size > 5 * 1024 * 1024) {
-        alert('El archivo supera el máximo permitido de 5 MB.');
+        openCheckoutAlertModal(
+            'Archivo demasiado grande',
+            'El archivo seleccionado supera el máximo permitido de 5 MB. Adjunta una imagen o PDF más liviano para continuar.'
+        );
         input.value = '';
         if (wrap) wrap.style.display = 'none';
         return;
@@ -243,7 +246,57 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     toggleBankInstructionsBox();
 });
+
+function openCheckoutAlertModal(title, message) {
+    const modal = document.getElementById('scms_checkout_alert_modal');
+    const titleEl = document.getElementById('scms_cam_title');
+    const msgEl = document.getElementById('scms_cam_msg');
+    const okBtn = document.getElementById('scms_cam_ok');
+    if (!modal) return;
+    if (titleEl) titleEl.textContent = title || 'Aviso';
+    if (msgEl) msgEl.textContent = message || '';
+    modal.style.display = 'flex';
+    modal.setAttribute('aria-hidden', 'false');
+    if (okBtn) setTimeout(function() { try { okBtn.focus(); } catch (e) {} }, 20);
+}
+function closeCheckoutAlertModal() {
+    const modal = document.getElementById('scms_checkout_alert_modal');
+    if (!modal) return;
+    modal.style.display = 'none';
+    modal.setAttribute('aria-hidden', 'true');
+}
+document.addEventListener('keydown', function(e) {
+    const modal = document.getElementById('scms_checkout_alert_modal');
+    if (e.key === 'Escape' && modal && modal.style.display === 'flex') {
+        e.preventDefault();
+        closeCheckoutAlertModal();
+    }
+});
 </script>
+
+<!-- MODAL TEMÁTICO DE AVISO PARA COMPROBANTE EN CHECKOUT -->
+<div id="scms_checkout_alert_modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="scms_cam_title" onclick="if(event.target===this) closeCheckoutAlertModal();" style="display: none; position: fixed; inset: 0; z-index: 10050; background: rgba(15, 23, 42, 0.56); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 18px;">
+    <div style="position: relative; width: 100%; max-width: 420px; background: var(--color-surface, #FFFFFF); color: var(--color-text, #111827); border: 1px solid var(--color-border, #E5E7EB); border-radius: calc(var(--scms-radius, 10px) + 2px); padding: 24px 24px 20px; box-shadow: 0 24px 56px rgba(15, 23, 42, 0.28);">
+        <button type="button" onclick="closeCheckoutAlertModal()" aria-label="Cerrar" style="position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border: none; border-radius: 8px; background: transparent; color: var(--color-text-light, #6B7280); font-size: 20px; line-height: 1; cursor: pointer;">&times;</button>
+        <div style="display: flex; align-items: flex-start; gap: 14px; margin-bottom: 12px; padding-right: 20px;">
+            <div style="width: 40px; height: 40px; border-radius: 10px; background: #FEF3C7; color: #B45309; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+            </div>
+            <div>
+                <span style="display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; padding: 2px 8px; border-radius: 999px; background: #FEF3C7; color: #92400E; margin-bottom: 4px;">Comprobante de pago</span>
+                <h3 id="scms_cam_title" style="margin: 0; font-size: 16px; font-weight: 700; color: var(--color-text, #111827);">Archivo demasiado grande</h3>
+            </div>
+        </div>
+        <p id="scms_cam_msg" style="margin: 0 0 18px; font-size: 13.5px; line-height: 1.55; color: var(--color-text-light, #4B5563);"></p>
+        <div style="display: flex; justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--color-border, #E5E7EB);">
+            <button type="button" id="scms_cam_ok" onclick="closeCheckoutAlertModal()" class="btn-store btn-store-primary" style="padding: 9px 18px; font-size: 13.5px;">Entendido</button>
+        </div>
+    </div>
+</div>
 
 <?php \ShopCMS\Core\ThemeManager::renderFooter(get_defined_vars()); ?>
 

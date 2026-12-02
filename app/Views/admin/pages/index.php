@@ -107,7 +107,13 @@
                                     </td>
                                     <td style="text-align: right; white-space: nowrap;">
                                         <a href="<?= $baseUrl ?>/admin/pages?edit=<?= (int)$pg['id'] ?>" class="btn btn-secondary btn-sm">Editar</a>
-                                        <form method="POST" action="<?= $baseUrl ?>/admin/pages/delete/<?= (int)$pg['id'] ?>" style="display: inline;" onsubmit="return confirm('¿Eliminar esta página?');">
+                                        <form method="POST" action="<?= $baseUrl ?>/admin/pages/delete/<?= (int)$pg['id'] ?>" style="display: inline;"
+                                              data-scms-title="Eliminar página CMS"
+                                              data-scms-badge="Acción permanente"
+                                              data-scms-confirm="¿Deseas eliminar la página «<?= htmlspecialchars((string)($pg['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?>»?"
+                                              data-scms-note="Se quitará también del pie de página de la tienda y su URL dejará de estar disponible."
+                                              data-scms-confirm-text="Eliminar página"
+                                              data-scms-tone="danger">
                                             <?= \ShopCMS\Core\Security::csrfField() ?>
                                             <button type="submit" class="btn btn-secondary btn-sm" style="color: #DC2626;">Eliminar</button>
                                         </form>
@@ -158,7 +164,13 @@
                                         <?= date('d/m/Y H:i', strtotime((string)$sub['created_at'])) ?>
                                     </td>
                                     <td style="text-align: right;">
-                                        <form method="POST" action="<?= $baseUrl ?>/admin/newsletter/delete/<?= (int)$sub['id'] ?>" style="display: inline;" onsubmit="return confirm('¿Quitar este suscriptor?');">
+                                        <form method="POST" action="<?= $baseUrl ?>/admin/newsletter/delete/<?= (int)$sub['id'] ?>" style="display: inline;"
+                                              data-scms-title="Quitar suscriptor del boletín"
+                                              data-scms-badge="Newsletter"
+                                              data-scms-confirm="¿Deseas eliminar el correo <?= htmlspecialchars((string)($sub['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?> de la lista de suscriptores?"
+                                              data-scms-note="Esta acción retira el correo de la lista de envíos y de la exportación CSV."
+                                              data-scms-confirm-text="Quitar suscriptor"
+                                              data-scms-tone="danger">
                                             <?= \ShopCMS\Core\Security::csrfField() ?>
                                             <button type="submit" class="btn btn-secondary btn-sm" style="color: #DC2626;">Quitar</button>
                                         </form>

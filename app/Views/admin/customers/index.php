@@ -279,7 +279,13 @@
                                         <span>Editar</span>
                                     </a>
                                     <?php if ($isActive): ?>
-                                        <form method="POST" action="<?= $baseUrl ?>/admin/customers/toggle/<?= $c['id'] ?>" style="display: inline;" onsubmit="return confirm('¿Deshabilitar la cuenta de <?= htmlspecialchars(addslashes($c['name'])) ?>?\n\nEl cliente no podrá iniciar sesión ni realizar compras en la tienda, pero se conservará todo su historial de pedidos (borrado lógico).');">
+                                        <form method="POST" action="<?= $baseUrl ?>/admin/customers/toggle/<?= $c['id'] ?>" style="display: inline;"
+                                              data-scms-title="Deshabilitar cuenta de cliente"
+                                              data-scms-badge="Borrado lógico"
+                                              data-scms-confirm="¿Deseas deshabilitar la cuenta de <?= htmlspecialchars((string)$c['name'], ENT_QUOTES, 'UTF-8') ?>?"
+                                              data-scms-note="El cliente no podrá iniciar sesión ni realizar compras en la tienda, pero se conservará todo su historial de pedidos."
+                                              data-scms-confirm-text="Deshabilitar cuenta"
+                                              data-scms-tone="warning">
                                             <?= \ShopCMS\Core\Security::csrfField() ?>
                                             <button type="submit" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 5px; color: #B95000;" title="Deshabilitar cliente (borrado lógico)">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

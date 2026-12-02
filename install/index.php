@@ -616,6 +616,79 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
 </head>
 <body>
 
+<!-- MODAL DE CONFIRMACIÓN DEL INSTALADOR -->
+<div id="scms-install-confirm-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="scms-icm-title" onclick="if(event.target===this) scmsCloseInstallModal();" style="display: none; position: fixed; inset: 0; z-index: 10050; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 18px;">
+    <div style="position: relative; width: 100%; max-width: 440px; background: #FFFFFF; color: #111827; border: 1px solid #E5E7EB; border-radius: 14px; padding: 24px 24px 20px; box-shadow: 0 24px 56px rgba(15, 23, 42, 0.28); text-align: left;">
+        <button type="button" onclick="scmsCloseInstallModal()" aria-label="Cerrar" style="position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border: none; border-radius: 8px; background: transparent; color: #6B7280; font-size: 20px; line-height: 1; cursor: pointer;">&times;</button>
+        <div style="display: flex; align-items: flex-start; gap: 14px; margin-bottom: 12px; padding-right: 20px;">
+            <div style="width: 42px; height: 42px; border-radius: 11px; background: #FEE2E2; color: #DC2626; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+            </div>
+            <div>
+                <span style="display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; padding: 2px 8px; border-radius: 999px; background: #FEE2E2; color: #991B1B; margin-bottom: 4px;">Reinstalación</span>
+                <h3 id="scms-icm-title" style="margin: 0; font-size: 16.5px; font-weight: 700; color: #111827;">¿Reiniciar instalador?</h3>
+            </div>
+        </div>
+        <p id="scms-icm-msg" style="margin: 0 0 14px; font-size: 13.5px; line-height: 1.55; color: #4B5563;"></p>
+        <div style="margin-bottom: 18px; padding: 10px 12px; border-radius: 8px; background: #F9FAFB; border: 1px solid #E5E7EB; font-size: 12.5px; color: #374151; line-height: 1.45;">
+            Se eliminará la configuración actual de <code>config.php</code> y volverás al paso 1 del asistente.
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid #E5E7EB;">
+            <button type="button" onclick="scmsCloseInstallModal()" class="btn btn-secondary">Cancelar</button>
+            <button type="button" id="scms-icm-ok" onclick="scmsConfirmInstallReset()" style="padding: 9px 16px; border-radius: 8px; border: none; background: #DC2626; color: #FFFFFF; font-size: 13.5px; font-weight: 600; cursor: pointer;">Sí, reiniciar</button>
+        </div>
+    </div>
+</div>
+<script>
+(function() {
+    var pendingInstallForm = null;
+    window.scmsOpenInstallResetModal = function(form, title, message) {
+        if (form && form.dataset && form.dataset.scmsConfirmed === '1') {
+            delete form.dataset.scmsConfirmed;
+            return true;
+        }
+        pendingInstallForm = form;
+        var modal = document.getElementById('scms-install-confirm-modal');
+        var tEl = document.getElementById('scms-icm-title');
+        var mEl = document.getElementById('scms-icm-msg');
+        if (!modal) return false;
+        if (tEl) tEl.textContent = title || '¿Reiniciar instalador?';
+        if (mEl) mEl.textContent = message || '';
+        modal.style.display = 'flex';
+        modal.setAttribute('aria-hidden', 'false');
+        var ok = document.getElementById('scms-icm-ok');
+        if (ok) setTimeout(function() { try { ok.focus(); } catch (e) {} }, 20);
+        return false;
+    };
+    window.scmsCloseInstallModal = function() {
+        var modal = document.getElementById('scms-install-confirm-modal');
+        if (!modal) return;
+        modal.style.display = 'none';
+        modal.setAttribute('aria-hidden', 'true');
+        pendingInstallForm = null;
+    };
+    window.scmsConfirmInstallReset = function() {
+        var f = pendingInstallForm;
+        window.scmsCloseInstallModal();
+        if (f) {
+            f.dataset.scmsConfirmed = '1';
+            HTMLFormElement.prototype.submit.call(f);
+        }
+    };
+    document.addEventListener('keydown', function(e) {
+        var modal = document.getElementById('scms-install-confirm-modal');
+        if (e.key === 'Escape' && modal && modal.style.display === 'flex') {
+            e.preventDefault();
+            window.scmsCloseInstallModal();
+        }
+    });
+})();
+</script>
+
 <div class="installer-container">
     <div class="installer-header">
         <div class="installer-logo">
@@ -651,7 +724,7 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
 
             <?php if ($isInstallerAdmin): ?>
                 <hr style="border: 0; border-top: 1px solid var(--color-border); margin: 28px 0 16px 0;">
-                <form method="POST" action="index.php" onsubmit="return confirm('¿Seguro que deseas reiniciar el instalador? Se eliminará la configuración actual.');" style="font-size: 13px; color: var(--color-text-secondary);">
+                <form method="POST" action="index.php" onsubmit="return scmsOpenInstallResetModal(this, '¿Reiniciar el instalador?', 'Se eliminará la configuración actual de la tienda y podrás configurar una nueva conexión de base de datos.');" style="font-size: 13px; color: var(--color-text-secondary);">
                     <input type="hidden" name="action" value="force_reinstall">
                     <input type="hidden" name="_csrf" value="<?= htmlspecialchars($installCsrf) ?>">
                     ¿Deseas reiniciar o cambiar la base de datos?
@@ -701,7 +774,7 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
             </p>
 
             <div style="display: flex; gap: 12px; justify-content: space-between; align-items: center; padding-top: 16px; border-top: 1px solid var(--color-border); flex-wrap: wrap;">
-                <form method="POST" action="index.php" onsubmit="return confirm('¿Reiniciar instalador desde cero?');">
+                <form method="POST" action="index.php" onsubmit="return scmsOpenInstallResetModal(this, '¿Reiniciar instalador desde cero?', 'Se borrará la configuración actual de config.php para iniciar una instalación limpia.');">
                     <input type="hidden" name="action" value="force_reinstall">
                     <input type="hidden" name="_csrf" value="<?= htmlspecialchars($installCsrf) ?>">
                     <button type="submit" class="btn btn-secondary">Reinstalar desde cero &rarr;</button>

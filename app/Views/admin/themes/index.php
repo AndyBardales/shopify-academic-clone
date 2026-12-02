@@ -172,7 +172,13 @@
                                 </button>
                             </form>
                             <?php if ($slug !== 'minimal-shop'): ?>
-                                <form method="POST" action="<?= $baseUrl ?>/admin/themes/delete/<?= $th['slug'] ?>" style="display: inline;" onsubmit="return confirm('¿Eliminar permanentemente este tema y sus archivos?');">
+                                <form method="POST" action="<?= $baseUrl ?>/admin/themes/delete/<?= $th['slug'] ?>" style="display: inline;"
+                                      data-scms-title="Eliminar tema permanentemente"
+                                      data-scms-badge="Acción irreversible"
+                                      data-scms-confirm="¿Deseas eliminar permanentemente la plantilla «<?= htmlspecialchars((string)($th['name'] ?? $th['slug']), ENT_QUOTES, 'UTF-8') ?>» y todos sus archivos?"
+                                      data-scms-note="Esta operación no se puede deshacer y eliminará la carpeta del tema en el servidor."
+                                      data-scms-confirm-text="Eliminar tema"
+                                      data-scms-tone="danger">
                                     <?= \ShopCMS\Core\Security::csrfField() ?>
                                     <button type="submit" class="btn btn-danger btn-sm" title="Eliminar plantilla" style="padding: 6px 10px;">
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

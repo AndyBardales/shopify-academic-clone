@@ -394,10 +394,16 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
                                     </button>
                                 </form>
 
-                                <form method="POST" action="<?= $baseUrl ?>/admin/reviews/update-status/<?= $r['id'] ?>" style="display:inline;">
+                                <form method="POST" action="<?= $baseUrl ?>/admin/reviews/update-status/<?= $r['id'] ?>" style="display:inline;"
+                                      data-scms-title="Deshabilitar reseña"
+                                      data-scms-badge="Borrado lógico"
+                                      data-scms-confirm="¿Deseas deshabilitar esta reseña de <?= htmlspecialchars((string)($r['customer_name'] ?? 'cliente'), ENT_QUOTES, 'UTF-8') ?>?"
+                                      data-scms-note="Dejará de mostrarse públicamente en la ficha del producto, pero se conservará en el registro y podrás reactivarla después."
+                                      data-scms-confirm-text="Deshabilitar reseña"
+                                      data-scms-tone="warning">
                                     <?= \ShopCMS\Core\Security::csrfField() ?>
                                     <input type="hidden" name="status" value="hidden">
-                                    <button type="submit" onclick="return confirm('¿Deshabilitar esta reseña? No se mostrará en la tienda, pero se conservará el registro (borrado lógico).');" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 5px; color: #B95000;" title="Deshabilitar reseña (borrado lógico)">
+                                    <button type="submit" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 5px; color: #B95000;" title="Deshabilitar reseña (borrado lógico)">
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                             <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
                                             <line x1="1" y1="1" x2="23" y2="23"></line>
