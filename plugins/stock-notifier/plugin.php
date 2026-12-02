@@ -28,7 +28,8 @@ if (!function_exists('scms_stock_notifier_get_queue')) {
 
 // 1. Formulario real de suscripción en producto agotado (solo clientes autenticados)
 PluginManager::addAction('product_page_buttons', function ($product) {
-    if ((int)$product['quantity'] <= 0) {
+    $tracksStock = !isset($product['track_quantity']) || !empty($product['track_quantity']);
+    if ($tracksStock && (int)$product['quantity'] <= 0) {
         $baseUrl = defined('APP_URL') ? APP_URL : '';
         $pid = (int)$product['id'];
         $customer = \ShopCMS\Core\Auth::customer();

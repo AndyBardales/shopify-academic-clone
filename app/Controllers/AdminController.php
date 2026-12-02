@@ -603,14 +603,17 @@ class AdminController {
             exit;
         }
         $slug = $this->generateUniqueSlug('products', trim($_POST['slug'] ?? ''), $name);
-        $price = max(0, (float)($_POST['price'] ?? 0));
-        $comparePrice = !empty($_POST['compare_price']) ? max(0, (float)$_POST['compare_price']) : null;
-        $costPrice = !empty($_POST['cost_price']) ? max(0, (float)$_POST['cost_price']) : null;
+        $price = min(99999999.99, max(0, (float)($_POST['price'] ?? 0)));
+        $comparePrice = !empty($_POST['compare_price']) ? min(99999999.99, max(0, (float)$_POST['compare_price'])) : null;
+        $costPrice = !empty($_POST['cost_price']) ? min(99999999.99, max(0, (float)$_POST['cost_price'])) : null;
         $sku = trim($_POST['sku'] ?? '');
         $barcode = trim($_POST['barcode'] ?? '');
-        $quantity = max(0, (int)($_POST['quantity'] ?? 0));
-        $lowThreshold = max(0, (int)($_POST['low_stock_threshold'] ?? 5));
+        $quantity = min(99999999, max(0, (int)($_POST['quantity'] ?? 0)));
+        $lowThreshold = min(99999999, max(0, (int)($_POST['low_stock_threshold'] ?? 5)));
         $categoryId = !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null;
+        if ($categoryId !== null && !Database::fetch("SELECT id FROM " . Database::table('categories') . " WHERE id = ?", [$categoryId])) {
+            $categoryId = null;
+        }
         $description = trim($_POST['description'] ?? '');
         $shortDescription = trim($_POST['short_description'] ?? '');
         $specs = trim($_POST['specs'] ?? '');
@@ -684,9 +687,9 @@ class AdminController {
             for ($i = 0; $i < count($variantTitles); $i++) {
                 $vTitle = trim($variantTitles[$i]);
                 if ($vTitle !== '') {
-                    $vPrice = (isset($variantPrices[$i]) && trim((string)$variantPrices[$i]) !== '') ? max(0, (float)$variantPrices[$i]) : $price;
-                    $vCompare = (!empty($variantComparePrices[$i]) && trim((string)$variantComparePrices[$i]) !== '') ? max(0, (float)$variantComparePrices[$i]) : null;
-                    $vQty = (isset($variantQtys[$i]) && trim((string)$variantQtys[$i]) !== '') ? max(0, (int)$variantQtys[$i]) : 0;
+                    $vPrice = (isset($variantPrices[$i]) && trim((string)$variantPrices[$i]) !== '') ? min(99999999.99, max(0, (float)$variantPrices[$i])) : $price;
+                    $vCompare = (!empty($variantComparePrices[$i]) && trim((string)$variantComparePrices[$i]) !== '') ? min(99999999.99, max(0, (float)$variantComparePrices[$i])) : null;
+                    $vQty = (isset($variantQtys[$i]) && trim((string)$variantQtys[$i]) !== '') ? min(99999999, max(0, (int)$variantQtys[$i])) : 0;
                     $vSku = trim($variantSkus[$i] ?? '');
                     $vImg = $this->resolveVariantImageAtIndex(
                         $i,
@@ -845,14 +848,17 @@ class AdminController {
             exit;
         }
         $slug = $this->generateUniqueSlug('products', trim($_POST['slug'] ?? ''), $name, $productId);
-        $price = max(0, (float)($_POST['price'] ?? 0));
-        $comparePrice = !empty($_POST['compare_price']) ? max(0, (float)$_POST['compare_price']) : null;
-        $costPrice = !empty($_POST['cost_price']) ? max(0, (float)$_POST['cost_price']) : null;
+        $price = min(99999999.99, max(0, (float)($_POST['price'] ?? 0)));
+        $comparePrice = !empty($_POST['compare_price']) ? min(99999999.99, max(0, (float)$_POST['compare_price'])) : null;
+        $costPrice = !empty($_POST['cost_price']) ? min(99999999.99, max(0, (float)$_POST['cost_price'])) : null;
         $sku = trim($_POST['sku'] ?? '');
         $barcode = trim($_POST['barcode'] ?? '');
-        $quantity = max(0, (int)($_POST['quantity'] ?? 0));
-        $lowThreshold = max(0, (int)($_POST['low_stock_threshold'] ?? 5));
+        $quantity = min(99999999, max(0, (int)($_POST['quantity'] ?? 0)));
+        $lowThreshold = min(99999999, max(0, (int)($_POST['low_stock_threshold'] ?? 5)));
         $categoryId = !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null;
+        if ($categoryId !== null && !Database::fetch("SELECT id FROM " . Database::table('categories') . " WHERE id = ?", [$categoryId])) {
+            $categoryId = null;
+        }
         $description = trim($_POST['description'] ?? '');
         $shortDescription = trim($_POST['short_description'] ?? '');
         $specs = trim($_POST['specs'] ?? '');
@@ -946,9 +952,9 @@ class AdminController {
 
                 $vId = !empty($variantIds[$i]) ? (int)$variantIds[$i] : 0;
                 $vSku = trim($variantSkus[$i] ?? '');
-                $vPrice = (isset($variantPrices[$i]) && trim((string)$variantPrices[$i]) !== '') ? max(0, (float)$variantPrices[$i]) : $price;
-                $vComparePrice = (!empty($variantComparePrices[$i]) && trim((string)$variantComparePrices[$i]) !== '') ? max(0, (float)$variantComparePrices[$i]) : null;
-                $vQty = isset($variantQtys[$i]) && trim((string)$variantQtys[$i]) !== '' ? max(0, (int)$variantQtys[$i]) : 0;
+                $vPrice = (isset($variantPrices[$i]) && trim((string)$variantPrices[$i]) !== '') ? min(99999999.99, max(0, (float)$variantPrices[$i])) : $price;
+                $vComparePrice = (!empty($variantComparePrices[$i]) && trim((string)$variantComparePrices[$i]) !== '') ? min(99999999.99, max(0, (float)$variantComparePrices[$i])) : null;
+                $vQty = isset($variantQtys[$i]) && trim((string)$variantQtys[$i]) !== '' ? min(99999999, max(0, (int)$variantQtys[$i])) : 0;
                 $vImg = $this->resolveVariantImageAtIndex(
                     $i,
                     (string)($variantExistingImages[$i] ?? ''),
@@ -1165,6 +1171,9 @@ class AdminController {
         $slug = $this->generateUniqueSlug('categories', trim($_POST['slug'] ?? ''), $name);
         $description = trim($_POST['description'] ?? '');
         $parentId = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
+        if ($parentId !== null && !Database::fetch("SELECT id FROM " . Database::table('categories') . " WHERE id = ?", [$parentId])) {
+            $parentId = null;
+        }
         $imageUrl = trim($_POST['image_url'] ?? '');
 
         try {
@@ -1202,6 +1211,9 @@ class AdminController {
         $slug = $this->generateUniqueSlug('categories', trim($_POST['slug'] ?? ''), $name, $catId);
         $description = trim($_POST['description'] ?? '');
         $parentId = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
+        if ($parentId !== null && !Database::fetch("SELECT id FROM " . Database::table('categories') . " WHERE id = ?", [$parentId])) {
+            $parentId = null;
+        }
         $imageUrl = trim($_POST['image_url'] ?? '');
 
         if ($parentId === $catId) {
@@ -1562,7 +1574,15 @@ class AdminController {
 
         $carrier = trim($_POST['carrier'] ?? ($order['carrier'] ?? ''));
         $trackingNumber = trim($_POST['tracking_number'] ?? ($order['tracking_number'] ?? ''));
-        $estimatedDelivery = trim($_POST['estimated_delivery'] ?? ($order['estimated_delivery'] ?? ''));
+        $estimatedDeliveryRaw = trim((string)($_POST['estimated_delivery'] ?? ($order['estimated_delivery'] ?? '')));
+        $estimatedDelivery = '';
+        if ($estimatedDeliveryRaw !== '') {
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $estimatedDeliveryRaw, $dm) && checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1])) {
+                $estimatedDelivery = $estimatedDeliveryRaw;
+            } elseif (!empty($order['estimated_delivery'])) {
+                $estimatedDelivery = (string)$order['estimated_delivery'];
+            }
+        }
         $cancelReason = trim($_POST['cancel_reason'] ?? ($order['cancel_reason'] ?? ''));
         $comment = trim($_POST['comment'] ?? '');
 
@@ -1721,16 +1741,23 @@ class AdminController {
         $code = strtoupper(preg_replace('/[^A-Z0-9_-]/i', '', trim($_POST['code'] ?? '')));
         $description = trim($_POST['description'] ?? '');
         $type = in_array($_POST['type'] ?? 'percent', ['percent', 'fixed'], true) ? $_POST['type'] : 'percent';
-        $value = max(0, (float)($_POST['value'] ?? 0));
+        $value = min(99999999.99, max(0, (float)($_POST['value'] ?? 0)));
         $spendRule = in_array($_POST['spend_rule'] ?? 'min', ['min', 'exact', 'range'], true) ? $_POST['spend_rule'] : 'min';
-        $minSpend = max(0, (float)($_POST['min_spend'] ?? 0));
+        $minSpend = min(99999999.99, max(0, (float)($_POST['min_spend'] ?? 0)));
         $maxSpendRaw = trim((string)($_POST['max_spend'] ?? ''));
-        $maxSpend = ($spendRule === 'range' && $maxSpendRaw !== '') ? max(0, (float)$maxSpendRaw) : null;
+        $maxSpend = ($spendRule === 'range' && $maxSpendRaw !== '') ? min(99999999.99, max(0, (float)$maxSpendRaw)) : null;
         $usageLimitRaw = trim((string)($_POST['usage_limit'] ?? ''));
-        $usageLimit = ($usageLimitRaw !== '' && (int)$usageLimitRaw > 0) ? (int)$usageLimitRaw : null;
+        $usageLimit = ($usageLimitRaw !== '' && (int)$usageLimitRaw > 0) ? min(99999999, (int)$usageLimitRaw) : null;
         $singleUsePerUser = isset($_POST['single_use_per_user']) ? 1 : 0;
         $expiresAtRaw = trim((string)($_POST['expires_at'] ?? ''));
-        $expiresAt = $expiresAtRaw !== '' ? $expiresAtRaw : null;
+        $expiresAt = null;
+        if ($expiresAtRaw !== '') {
+            if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $expiresAtRaw, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1])) {
+                $_SESSION['flash_error'] = 'La fecha de expiración ingresada no es válida (usa el formato AAAA-MM-DD).';
+                return null;
+            }
+            $expiresAt = $expiresAtRaw;
+        }
 
         if ($code === '' || $value <= 0) {
             $_SESSION['flash_error'] = 'Ingresa un código válido y un valor de descuento mayor a 0.';

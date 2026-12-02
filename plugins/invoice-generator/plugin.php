@@ -161,7 +161,7 @@ if (!function_exists('scms_render_invoice_button')) {
                             ${Number(data.discount || 0) > 0 ? `<div style="color:#008060;"><span>Descuento:</span> <span>-${sym}${Number(data.discount || 0).toFixed(2)}</span></div>` : ``}
                             <div><span>Envío:</span> <span>${Number(data.shipping || 0) > 0 ? sym + Number(data.shipping || 0).toFixed(2) : "Gratis"}</span></div>
                             ${Number(data.tax || 0) > 0 ? `<div><span>Impuestos:</span> <span>${sym}${Number(data.tax || 0).toFixed(2)}</span></div>` : ``}
-                            <div class="total-grand"><span>Total Pagado:</span> <span>${sym}${Number(data.total || 0).toFixed(2)}</span></div>
+                            <div class="total-grand"><span>${data.payment_status === "Pagado" ? "Total Pagado:" : "Total del Pedido:"}</span> <span>${sym}${Number(data.total || 0).toFixed(2)}</span></div>
                         </div>
                         <div style="margin-top: 40px; text-align: center; font-size: 11.5px; color: #9CA3AF; border-top: 1px dashed #E5E7EB; padding-top: 14px;">
                             Comprobante generado por ${esc(data.store_name)}.

@@ -91,18 +91,35 @@ PluginManager::addAction('product_page_buttons', function ($product) {
         window.scmsShareCurrentProduct = function(btn) {
             var url = window.location.href;
             var labelEl = btn ? btn.querySelector("span") : null;
+            function showCopied() {
+                if (labelEl) {
+                    var old = labelEl.textContent;
+                    labelEl.textContent = "Enlace copiado";
+                    setTimeout(function() { labelEl.textContent = old; }, 1800);
+                }
+            }
+            function fallbackCopy(text) {
+                try {
+                    var ta = document.createElement("textarea");
+                    ta.value = text;
+                    ta.setAttribute("readonly", "");
+                    ta.style.position = "fixed";
+                    ta.style.opacity = "0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(ta);
+                } catch (e) {}
+                showCopied();
+            }
             if (navigator.share) {
-                navigator.share({ title: document.title, url: url }).catch(function() {});
+                navigator.share({ title: document.title, url: url }).catch(function() { fallbackCopy(url); });
                 return;
             }
             if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(url).then(function() {
-                    if (labelEl) {
-                        var old = labelEl.textContent;
-                        labelEl.textContent = "Enlace copiado";
-                        setTimeout(function() { labelEl.textContent = old; }, 1800);
-                    }
-                });
+                navigator.clipboard.writeText(url).then(showCopied).catch(function() { fallbackCopy(url); });
+            } else {
+                fallbackCopy(url);
             }
         };
     }
@@ -371,8 +388,23 @@ PluginManager::addAction('theme_footer', function () {
             var ids = wishlistProducts.map(function(p) { return p.id; });
             if (!ids.length) return;
             var url = buildFullBaseUrl() + "/catalog?wishlist=" + ids.join(",");
+            function fallbackCopy(text) {
+                try {
+                    var ta = document.createElement("textarea");
+                    ta.value = text;
+                    ta.setAttribute("readonly", "");
+                    ta.style.position = "fixed";
+                    ta.style.opacity = "0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(ta);
+                } catch (e) {}
+            }
             if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(url);
+                navigator.clipboard.writeText(url).catch(function() { fallbackCopy(url); });
+            } else {
+                fallbackCopy(url);
             }
             var fb = document.getElementById("scms-wishlist-feedback");
             if (fb) {
