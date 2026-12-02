@@ -595,7 +595,7 @@
             }
 
             if (isFormDirty && !isSubmitting) {
-                if (e.target.closest('#shopcms-contextual-savebar')) {
+                if (e.target.closest('#shopcms-contextual-savebar') || e.target.closest('#scms-action-modal')) {
                     return;
                 }
                 const clickedCtrl = e.target.closest('button, input, select, textarea');

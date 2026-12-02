@@ -28,12 +28,21 @@ if (empty($_SESSION['install_csrf'])) {
 }
 $installCsrf = $_SESSION['install_csrf'];
 
+require_once dirname(__DIR__) . '/app/Core/DemoDataManager.php';
+use ShopCMS\Core\DemoDataManager;
+
 $configFile = dirname(__DIR__) . '/config.php';
-$step = isset($_GET['step']) ? (int)$_GET['step'] : 1;
-$action = ($_SERVER['REQUEST_METHOD'] === 'POST') ? (string)($_POST['action'] ?? '') : (string)($_GET['action'] ?? '');
+$rawStep = (string)($_GET['step'] ?? '1');
+$isSeedStep = ($rawStep === 'seed');
+$step = $isSeedStep ? 4 : (int)$rawStep;
+if ($step < 1 || $step > 4) {
+    $step = 1;
+}
+$action = ($_SERVER['REQUEST_METHOD'] === 'POST') ? (string)($_POST['action'] ?? ($_GET['action'] ?? '')) : (string)($_GET['action'] ?? '');
 $reason = $_GET['reason'] ?? '';
 $error = isset($_GET['error']) ? urldecode($_GET['error']) : null;
 $success = null;
+$demoPresets = DemoDataManager::presets();
 
 // =========================================================================
 // MODO REPARACIÓN AUTOMÁTICA
@@ -69,10 +78,60 @@ if ($configExists) {
 }
 
 $isInstallerAdmin = (($_SESSION['user_role'] ?? '') === 'admin' && !empty($_SESSION['user_id']));
-$isInstalledLocked = ($configExists && $dbHealthy);
+$hasPendingSeed = !empty($_SESSION['install_pending_seed']) && is_array($_SESSION['install_pending_seed']);
+$allowPendingSeedFlow = ($configExists && $dbHealthy && $isInstallerAdmin && $hasPendingSeed);
+$isInstalledLocked = ($configExists && $dbHealthy && !($allowPendingSeedFlow && ($isSeedStep || $action === 'seed_step')));
 $validInstallPost = ($_SERVER['REQUEST_METHOD'] === 'POST')
     && is_string($_POST['_csrf'] ?? null)
     && hash_equals($installCsrf, (string)$_POST['_csrf']);
+
+// =========================================================================
+// ACCIÓN AJAX: EJECUTAR LOTE DE SEMILLA DE TIENDA DE ROPA TRAS PASO 3
+// =========================================================================
+if ($action === 'seed_step') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!$allowPendingSeedFlow || !$validInstallPost) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Sesión de instalación inválida o expirada.']);
+        exit;
+    }
+    try {
+        $pending = $_SESSION['install_pending_seed'];
+        $scale = (string)($pending['scale'] ?? 'medium');
+        $stage = (string)($_POST['stage'] ?? 'clear');
+        $offset = max(0, (int)($_POST['offset'] ?? 0));
+
+        $dsn = "mysql:host=" . DB_HOST . ";port=" . (defined('DB_PORT') ? DB_PORT : '3306') . ";dbname=" . DB_NAME . ";charset=utf8mb4";
+        $seedPdo = new PDO($dsn, DB_USER, DB_PASS, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $seedPrefix = defined('DB_PREFIX') ? (string)DB_PREFIX : 'shop_';
+        $dm = new DemoDataManager($seedPdo, $seedPrefix);
+        $res = $dm->runSeedStep($scale, $stage, $offset, false);
+
+        if (!empty($res['done'])) {
+            $st = $res['stats'] ?? [];
+            $_SESSION['flash_success'] = sprintf(
+                '¡Instalación completada con éxito! Tu Tienda de Ropa se cargó con %s productos, %s variantes, %s clientes y %s pedidos listos para explorar.',
+                number_format((int)($st['products'] ?? 0)),
+                number_format((int)($st['variants'] ?? 0)),
+                number_format((int)($st['customers'] ?? 0)),
+                number_format((int)($st['orders'] ?? 0))
+            );
+            unset($_SESSION['install_pending_seed']);
+        }
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        exit;
+    } catch (\Throwable $e) {
+        http_response_code(500);
+        echo json_encode([
+            'ok' => false,
+            'error' => 'Error generando datos de demostración: ' . $e->getMessage(),
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
 
 // =========================================================================
 // ACCIÓN: REINSTALACIÓN TOTAL (Protegida por POST + CSRF + Admin si ya está instalada)
@@ -475,8 +534,18 @@ if (!$isInstalledLocked && $step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST')
         $adminEmail = trim($_POST['admin_email'] ?? 'admin@shopcms.local');
         $adminPass = $_POST['admin_password'] ?? '';
         $adminPassConfirm = $_POST['admin_password_confirm'] ?? '';
+        $seedMode = (string)($_POST['initial_data_mode'] ?? 'empty');
+        if (!in_array($seedMode, ['empty', 'fashion_demo', 'import_file'], true)) {
+            $seedMode = 'empty';
+        }
+        $seedScale = (string)($_POST['demo_scale'] ?? 'medium');
+        if (!isset($demoPresets[$seedScale])) {
+            $seedScale = 'medium';
+        }
 
         $passStrengthErr = validateStrongAdminPassword($adminPass);
+        $importUploadTmp = null;
+        $importUploadName = '';
 
         if (empty($storeName) || empty($storeEmail) || empty($adminName) || empty($adminEmail) || empty($adminPass)) {
             $error = 'Todos los campos marcados con (*) son obligatorios.';
@@ -490,14 +559,39 @@ if (!$isInstalledLocked && $step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST')
             $error = 'Las contraseñas no coinciden.';
         } elseif (!isset($_SESSION['install_db'])) {
             $error = 'Faltan los datos de conexión de la base de datos. Por favor regresa al paso 2.';
-        } else {
+        } elseif ($seedMode === 'import_file') {
+            $up = $_FILES['store_package_file'] ?? null;
+            if (!$up || !isset($up['error']) || (int)$up['error'] === UPLOAD_ERR_NO_FILE) {
+                $error = 'Seleccionaste importar un paquete de tienda, pero no adjuntaste ningún archivo .ZIP o .JSON.';
+            } elseif ((int)$up['error'] !== UPLOAD_ERR_OK) {
+                $error = 'Error al subir el paquete de datos (código PHP: ' . (int)$up['error'] . '). Verifica que no exceda el límite de subida.';
+            } else {
+                $importUploadName = (string)($up['name'] ?? '');
+                $ext = strtolower(pathinfo($importUploadName, PATHINFO_EXTENSION));
+                if (!in_array($ext, ['zip', 'json'], true)) {
+                    $error = 'Formato de paquete no soportado. Adjunta un archivo .ZIP o .JSON exportado desde ShopCMS.';
+                } elseif ((int)($up['size'] ?? 0) > DemoDataManager::MAX_IMPORT_FILE_BYTES) {
+                    $error = 'El paquete de datos supera el tamaño máximo permitido de 50 MB.';
+                } else {
+                    $importUploadTmp = (string)$up['tmp_name'];
+                    try {
+                        DemoDataManager::parseAndValidatePackage($importUploadTmp, $importUploadName);
+                    } catch (\Throwable $valEx) {
+                        $error = 'Paquete inválido: ' . $valEx->getMessage();
+                    }
+                }
+            }
+        }
+
+        if ($error === null) {
             $db = $_SESSION['install_db'];
 
             try {
                 // 1. Conectar a MySQL
                 $dsn = "mysql:host={$db['host']};port={$db['port']};charset=utf8mb4";
                 $pdo = new PDO($dsn, $db['user'], $db['pass'], [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 ]);
 
                 // 2. Reverificar que la BD siga libre/vacía antes de crear tablas
@@ -511,18 +605,14 @@ if (!$isInstalledLocked && $step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST')
                 $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
                 $pdo->exec("USE `{$safeDbName}`;");
 
-                // 3. Ejecutar schema.sql con nuestra función robusta
+                // 3. Ejecutar schema.sql (incluye las 20 tablas y los 24 índices de alto rendimiento)
                 executeSqlStatements($pdo, __DIR__ . '/schema.sql', ['{prefix}' => $safePrefix]);
 
-                // 4. Ejecutar seeds.sql (escapando comillas simples para SQL)
-                $sqlEsc = static fn(string $v): string => str_replace(["\\", "'"], ["\\\\", "\\'"], $v);
-                executeSqlStatements($pdo, __DIR__ . '/seeds.sql', [
-                    '{prefix}' => $safePrefix,
-                    '{store_name}' => $sqlEsc($storeName),
-                    '{store_email}' => $sqlEsc($storeEmail)
-                ]);
+                // 4. Semilla esencial de sistema (ajustes, 4 temas, 6 plugins base y 4 páginas legales; 0 datos comerciales)
+                $dm = new DemoDataManager($pdo, $safePrefix);
+                $dm->seedEssentialSystem($storeName, $storeEmail, $storeCurrency, $storeCurrencySymbol, 'fashion');
 
-                // 5. Insertar / Actualizar Administrador
+                // 5. Insertar / Actualizar cuenta de Administrador creada por el usuario
                 $passwordHash = password_hash($adminPass, PASSWORD_BCRYPT);
                 $userCheck = $pdo->prepare("SELECT id FROM `{$safePrefix}users` WHERE email = ?");
                 $userCheck->execute([$adminEmail]);
@@ -537,10 +627,19 @@ if (!$isInstalledLocked && $step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST')
                     $adminId = (int)$pdo->lastInsertId();
                 }
 
-                // Actualizar moneda y símbolo de moneda de la tienda en settings
-                $stmtUpdate = $pdo->prepare("UPDATE `{$safePrefix}settings` SET `setting_value` = ? WHERE `setting_key` = ?");
-                $stmtUpdate->execute([$storeCurrency, 'store_currency']);
-                $stmtUpdate->execute([$storeCurrencySymbol, 'store_currency_symbol']);
+                // 5b. Si el usuario subió un paquete .ZIP/.JSON, importarlo preservando su cuenta Admin y datos comerciales elegidos
+                $importSummaryMsg = null;
+                if ($seedMode === 'import_file' && $importUploadTmp !== null) {
+                    $impRes = $dm->importStorePackage($importUploadTmp, $importUploadName, 'replace', true);
+                    $impCounts = $impRes['imported'] ?? [];
+                    $importSummaryMsg = sprintf(
+                        '¡Instalación e importación completadas! Se cargaron %s productos, %s variantes, %s clientes y %s pedidos preservando tu cuenta de administrador.',
+                        number_format((int)($impCounts['products'] ?? 0)),
+                        number_format((int)($impCounts['variants'] ?? 0)),
+                        number_format((int)($impCounts['customers'] ?? 0)),
+                        number_format((int)($impCounts['orders'] ?? 0))
+                    );
+                }
 
                 // 6. Verificar que las tablas realmente existen ANTES de escribir config.php
                 $verifyTable = $pdo->query("SHOW TABLES LIKE '{$safePrefix}products'")->fetch();
@@ -584,9 +683,24 @@ if (!$isInstalledLocked && $step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST')
                 $_SESSION['installed_store'] = [
                     'store_name' => $storeName,
                     'admin_email' => $adminEmail,
+                    'seed_mode' => $seedMode,
                 ];
                 unset($_SESSION['install_db']);
-                $_SESSION['flash_success'] = '¡Instalación completada con éxito! Bienvenido al Panel de Administración de ShopCMS.';
+
+                // Si el usuario eligió generar datos masivos de Tienda de Ropa, ir a pantalla de progreso por lotes AJAX
+                if ($seedMode === 'fashion_demo') {
+                    $_SESSION['install_pending_seed'] = [
+                        'scale' => $seedScale,
+                        'store_name' => $storeName,
+                        'admin_email' => $adminEmail,
+                        'started_at' => time(),
+                    ];
+                    header('Location: index.php?step=seed');
+                    exit;
+                }
+
+                $_SESSION['flash_success'] = $importSummaryMsg
+                    ?? '¡Instalación completada con éxito! Tu tienda vacía está lista: crea tus primeros productos o importa datos cuando desees desde Ajustes -> Datos & Importación.';
 
                 // Redirigir directamente al panel admin
                 header('Location: ../admin');
@@ -599,7 +713,10 @@ if (!$isInstalledLocked && $step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST')
     }
 }
 
-if ($step === 4 && empty($_SESSION['installed_store'])) {
+if ($isSeedStep && !$allowPendingSeedFlow) {
+    $isSeedStep = false;
+    $step = 1;
+} elseif (!$isSeedStep && $step === 4 && empty($_SESSION['installed_store'])) {
     $step = 1;
 }
 
@@ -914,16 +1031,18 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
         <!-- PASO 3: TIENDA Y ADMIN -->
         <?php elseif ($step === 3):
             $curCurrency = $_POST['store_currency'] ?? 'PEN';
+            $curDataMode = $_POST['initial_data_mode'] ?? 'empty';
+            $curDemoScale = $_POST['demo_scale'] ?? 'medium';
         ?>
-            <h2>3. Datos de la Tienda y Administrador</h2>
-            <p class="description">Define los datos comerciales de tu tienda y la cuenta de acceso maestro al panel Polaris.</p>
+            <h2>3. Datos de la Tienda, Administrador y Datos Iniciales</h2>
+            <p class="description">Define los datos comerciales de tu tienda, crea tu cuenta de acceso administrador y elige si iniciar vacía o cargar datos de Tienda de Ropa.</p>
 
-            <form id="install-step3-form" method="POST" action="index.php?step=3" onsubmit="return validateInstallPassword();">
+            <form id="install-step3-form" method="POST" action="index.php?step=3" enctype="multipart/form-data" onsubmit="return validateInstallStep3();">
                 <input type="hidden" name="_csrf" value="<?= htmlspecialchars($installCsrf, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="form-row">
                     <div class="form-group">
                         <label for="store_name">Nombre de la Tienda *</label>
-                        <input type="text" id="store_name" name="store_name" class="form-control" value="<?= htmlspecialchars($_POST['store_name'] ?? 'ShopCMS Store') ?>" required>
+                        <input type="text" id="store_name" name="store_name" class="form-control" value="<?= htmlspecialchars($_POST['store_name'] ?? 'Moda Studio') ?>" required>
                     </div>
                     <div class="form-group">
                         <label for="store_currency">Moneda Principal *</label>
@@ -939,20 +1058,20 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
 
                 <div class="form-group">
                     <label for="store_email">Correo de Contacto de la Tienda *</label>
-                    <input type="email" id="store_email" name="store_email" class="form-control" value="<?= htmlspecialchars($_POST['store_email'] ?? 'tienda@ejemplo.com') ?>" required>
+                    <input type="email" id="store_email" name="store_email" class="form-control" value="<?= htmlspecialchars($_POST['store_email'] ?? 'contacto@modastudio.com') ?>" required>
                 </div>
 
-                <hr style="border: 0; border-top: 1px solid var(--color-border); margin: 24px 0;">
+                <hr style="border: 0; border-top: 1px solid var(--color-border); margin: 22px 0;">
 
                 <div class="form-group">
                     <label for="admin_name">Nombre del Administrador *</label>
-                    <input type="text" id="admin_name" name="admin_name" class="form-control" value="<?= htmlspecialchars($_POST['admin_name'] ?? 'Admin') ?>" required>
+                    <input type="text" id="admin_name" name="admin_name" class="form-control" value="<?= htmlspecialchars($_POST['admin_name'] ?? '') ?>" placeholder="Ej. Tu nombre completo" required>
                 </div>
 
                 <div class="form-group">
                     <label for="admin_email">Correo de Acceso del Administrador *</label>
-                    <input type="email" id="admin_email" name="admin_email" class="form-control" value="<?= htmlspecialchars($_POST['admin_email'] ?? 'admin@shopcms.local') ?>" required>
-                    <div class="help-text">Este correo será tu usuario para iniciar sesión en el panel.</div>
+                    <input type="email" id="admin_email" name="admin_email" class="form-control" value="<?= htmlspecialchars($_POST['admin_email'] ?? '') ?>" placeholder="Ej. admin@tutienda.com" required>
+                    <div class="help-text">Tú defines tu propio usuario y contraseña para ingresar al panel Polaris.</div>
                 </div>
 
                 <div class="form-row">
@@ -980,7 +1099,7 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
                 </div>
 
                 <!-- REQUISITOS DE CONTRASEÑA SEGURA EN TIEMPO REAL -->
-                <div style="margin: -6px 0 18px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 10px; padding: 12px 14px;">
+                <div style="margin: -6px 0 22px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 10px; padding: 12px 14px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 6px;">
                         <span style="color: #374151; font-weight: 600;">Seguridad de la contraseña</span>
                         <strong id="inst-pass-strength-label" style="color: #6B7280;">Escribe una contraseña</strong>
@@ -997,6 +1116,82 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
                         <div id="inst-rule-lower" style="display: flex; align-items: center; gap: 6px; color: #6B7280;"><span class="rule-ico"></span><span>Una minúscula (a-z)</span></div>
                         <div id="inst-rule-num" style="display: flex; align-items: center; gap: 6px; color: #6B7280;"><span class="rule-ico"></span><span>Un número (0-9)</span></div>
                         <div id="inst-rule-sym" style="display: flex; align-items: center; gap: 6px; color: #6B7280;"><span class="rule-ico"></span><span>Un carácter especial (! @ # $ % . _ -)</span></div>
+                    </div>
+                </div>
+
+                <hr style="border: 0; border-top: 1px solid var(--color-border); margin: 22px 0;">
+
+                <!-- SELECTOR DE DATOS INICIALES DE LA TIENDA -->
+                <div class="form-group" style="margin-bottom: 8px;">
+                    <label style="font-size: 14px; margin-bottom: 4px;">Datos iniciales de la tienda</label>
+                    <div class="help-text" style="margin-top: 0; margin-bottom: 12px;">
+                        Elige cómo deseas inicializar tu catálogo y registros. También podrás generar, importar o limpiar datos más adelante desde <strong>Ajustes &rarr; Datos &amp; Importación</strong>.
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; gap: 10px;">
+                        <!-- Opción 1: Tienda vacía -->
+                        <label class="inst-data-card" data-mode="empty" style="display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1.5px solid #E1E3E5; border-radius: 10px; cursor: pointer; background: #FFFFFF; transition: border-color 0.15s ease, background 0.15s ease;">
+                            <input type="radio" name="initial_data_mode" value="empty" <?= $curDataMode === 'empty' ? 'checked' : '' ?> onchange="syncInstallDataMode()" style="margin-top: 3px; accent-color: #008060;">
+                            <div style="flex: 1;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span style="font-weight: 700; font-size: 13.5px; color: #111827;">Crear tienda vacía (flujo limpio)</span>
+                                    <span style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #F3F4F6; color: #374151;">0 registros comerciales</span>
+                                </div>
+                                <div style="font-size: 12.5px; color: #6B7280; margin-top: 3px; line-height: 1.45;">
+                                    Instala las 20 tablas, los 24 índices de rendimiento, los 4 temas, los 6 plugins base, 4 páginas legales y tu cuenta de administrador sin productos ni pedidos previos.
+                                </div>
+                            </div>
+                        </label>
+
+                        <!-- Opción 2: Datos masivos de Tienda de Ropa -->
+                        <label class="inst-data-card" data-mode="fashion_demo" style="display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1.5px solid #E1E3E5; border-radius: 10px; cursor: pointer; background: #FFFFFF; transition: border-color 0.15s ease, background 0.15s ease;">
+                            <input type="radio" name="initial_data_mode" value="fashion_demo" <?= $curDataMode === 'fashion_demo' ? 'checked' : '' ?> onchange="syncInstallDataMode()" style="margin-top: 3px; accent-color: #008060;">
+                            <div style="flex: 1;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span style="font-weight: 700; font-size: 13.5px; color: #111827;">Generar datos masivos de Tienda de Ropa (Demo Exposición)</span>
+                                    <span style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #ECFDF5; color: #065F46;">Recomendado para exponer</span>
+                                </div>
+                                <div style="font-size: 12.5px; color: #6B7280; margin-top: 3px; line-height: 1.45;">
+                                    Crea 24 categorías de moda, prendas con variantes reales (Color/Talla y tallas de calzado), clientes, cupones de temporada, pedidos con 90 días de historial, reseñas y Kardex.
+                                </div>
+
+                                <div id="inst-fashion-scale-box" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #D1D5DB; display: none;">
+                                    <div style="font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 8px;">Selecciona el volumen de registros a generar:</div>
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 8px;">
+                                        <?php foreach ($demoPresets as $pKey => $pr): ?>
+                                            <label class="inst-scale-pill" data-scale="<?= htmlspecialchars($pKey) ?>" style="display: block; padding: 10px 11px; border: 1.5px solid #E5E7EB; border-radius: 8px; background: #F9FAFB; cursor: pointer;">
+                                                <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
+                                                    <input type="radio" name="demo_scale" value="<?= htmlspecialchars($pKey) ?>" <?= $curDemoScale === $pKey ? 'checked' : '' ?> onchange="syncInstallScalePills()" style="accent-color: #008060;">
+                                                    <strong style="font-size: 12.5px; color: #111827;"><?= htmlspecialchars($pKey === 'small' ? 'Demo Rápido' : ($pKey === 'medium' ? 'Exposición' : 'Alto Volumen')) ?></strong>
+                                                </div>
+                                                <div style="font-size: 11.5px; font-weight: 600; color: #008060;"><?= htmlspecialchars($pr['approx_rows']) ?></div>
+                                                <div style="font-size: 11px; color: #6B7280; margin-top: 2px;"><?= number_format($pr['products']) ?> prendas · <?= number_format($pr['orders']) ?> pedidos</div>
+                                            </label>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            </div>
+                        </label>
+
+                        <!-- Opción 3: Subir paquete .ZIP / .JSON -->
+                        <label class="inst-data-card" data-mode="import_file" style="display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1.5px solid #E1E3E5; border-radius: 10px; cursor: pointer; background: #FFFFFF; transition: border-color 0.15s ease, background 0.15s ease;">
+                            <input type="radio" name="initial_data_mode" value="import_file" <?= $curDataMode === 'import_file' ? 'checked' : '' ?> onchange="syncInstallDataMode()" style="margin-top: 3px; accent-color: #008060;">
+                            <div style="flex: 1;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span style="font-weight: 700; font-size: 13.5px; color: #111827;">Importar paquete de datos de tienda (.ZIP o .JSON)</span>
+                                    <span style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #EFF6FF; color: #1D4ED8;">Respaldo portátil</span>
+                                </div>
+                                <div style="font-size: 12.5px; color: #6B7280; margin-top: 3px; line-height: 1.45;">
+                                    Sube un respaldo previamente exportado (por ejemplo <code>demo-paquetes/datos/tienda-ropa-demo.zip</code>). Tu cuenta de administrador y nombre de tienda se conservan intactos.
+                                </div>
+
+                                <div id="inst-import-file-box" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #D1D5DB; display: none;">
+                                    <input type="file" id="store_package_file" name="store_package_file" accept=".zip,.json" class="form-control" style="padding: 8px 10px; background: #F9FAFB;">
+                                    <div id="inst-import-file-err" style="display: none; margin-top: 6px; font-size: 12px; color: #DC2626; font-weight: 600;"></div>
+                                    <div class="help-text" style="margin-top: 5px;">Máximo 50 MB. Se valida el esquema <code>shopcms-store-export/1.0</code> de forma segura sin ejecutar SQL crudo.</div>
+                                </div>
+                            </div>
+                        </label>
                     </div>
                 </div>
 
@@ -1089,7 +1284,44 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
                     return score === 5 && p === c;
                 };
 
-                window.validateInstallPassword = function() {
+                window.syncInstallScalePills = function() {
+                    var selected = document.querySelector('input[name="demo_scale"]:checked');
+                    var val = selected ? selected.value : 'medium';
+                    document.querySelectorAll('.inst-scale-pill').forEach(function(pill) {
+                        var active = pill.getAttribute('data-scale') === val;
+                        pill.style.borderColor = active ? '#008060' : '#E5E7EB';
+                        pill.style.background = active ? '#ECFDF5' : '#F9FAFB';
+                    });
+                };
+
+                window.syncInstallDataMode = function() {
+                    var checked = document.querySelector('input[name="initial_data_mode"]:checked');
+                    var mode = checked ? checked.value : 'empty';
+                    document.querySelectorAll('.inst-data-card').forEach(function(card) {
+                        var active = card.getAttribute('data-mode') === mode;
+                        card.style.borderColor = active ? '#008060' : '#E1E3E5';
+                        card.style.background = active ? '#F7FCFA' : '#FFFFFF';
+                    });
+                    var scaleBox = document.getElementById('inst-fashion-scale-box');
+                    var fileBox = document.getElementById('inst-import-file-box');
+                    var btn = document.getElementById('inst-submit-btn');
+                    var fileErr = document.getElementById('inst-import-file-err');
+                    if (scaleBox) scaleBox.style.display = (mode === 'fashion_demo') ? 'block' : 'none';
+                    if (fileBox) fileBox.style.display = (mode === 'import_file') ? 'block' : 'none';
+                    if (fileErr) fileErr.style.display = 'none';
+                    if (btn) {
+                        if (mode === 'fashion_demo') {
+                            btn.textContent = 'Instalar y Generar Tienda de Ropa →';
+                        } else if (mode === 'import_file') {
+                            btn.textContent = 'Instalar e Importar Paquete →';
+                        } else {
+                            btn.textContent = 'Instalar Tienda Vacía →';
+                        }
+                    }
+                    window.syncInstallScalePills();
+                };
+
+                window.validateInstallStep3 = function() {
                     var ok = window.evaluateInstallPassword();
                     if (!ok) {
                         var p = (document.getElementById('admin_password') || {}).value || '';
@@ -1101,10 +1333,162 @@ $iconCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
                         }
                         return false;
                     }
+                    var checked = document.querySelector('input[name="initial_data_mode"]:checked');
+                    var mode = checked ? checked.value : 'empty';
+                    if (mode === 'import_file') {
+                        var fileInput = document.getElementById('store_package_file');
+                        var fileErr = document.getElementById('inst-import-file-err');
+                        if (!fileInput || !fileInput.files || !fileInput.files.length) {
+                            if (fileErr) {
+                                fileErr.textContent = 'Por favor selecciona un archivo .ZIP o .JSON antes de continuar.';
+                                fileErr.style.display = 'block';
+                            }
+                            if (fileInput) fileInput.focus();
+                            return false;
+                        }
+                        var fname = fileInput.files[0].name.toLowerCase();
+                        if (!fname.endsWith('.zip') && !fname.endsWith('.json')) {
+                            if (fileErr) {
+                                fileErr.textContent = 'Solo se permiten archivos con extensión .zip o .json.';
+                                fileErr.style.display = 'block';
+                            }
+                            return false;
+                        }
+                    }
+                    var btn = document.getElementById('inst-submit-btn');
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.textContent = mode === 'import_file' ? 'Instalando e importando...' : 'Instalando ShopCMS...';
+                    }
                     return true;
                 };
 
                 window.evaluateInstallPassword();
+                window.syncInstallDataMode();
+            })();
+            </script>
+
+        <!-- PASO 3B / 4: GENERACIÓN MASIVA POR LOTES (TIENDA DE ROPA) -->
+        <?php elseif ($isSeedStep && $allowPendingSeedFlow):
+            $pending = $_SESSION['install_pending_seed'];
+            $pendingPreset = DemoDataManager::getPreset((string)($pending['scale'] ?? 'medium'));
+        ?>
+            <div style="text-align: center;">
+                <div class="success-icon" id="seed-status-icon" style="background: #ECFDF5; color: #008060;">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="fill: none !important;">
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                        <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                    </svg>
+                </div>
+                <h2 id="seed-heading">Generando tu Tienda de Ropa...</h2>
+                <p class="description" id="seed-subheading" style="margin-bottom: 20px;">
+                    Tienda configurada (<strong><?= htmlspecialchars($pending['store_name'] ?? 'ShopCMS') ?></strong>) · Perfil: <strong><?= htmlspecialchars($pendingPreset['label']) ?></strong> (<?= htmlspecialchars($pendingPreset['approx_rows']) ?>). No cierres esta ventana.
+                </p>
+
+                <div style="text-align: left; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 10px; padding: 16px 18px; margin-bottom: 18px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 8px;">
+                        <span id="seed-stage-msg" style="font-weight: 600; color: #111827;">Iniciando generación por lotes...</span>
+                        <strong id="seed-pct-label" style="color: #008060;">0%</strong>
+                    </div>
+                    <div style="height: 10px; background: #E5E7EB; border-radius: 999px; overflow: hidden;">
+                        <div id="seed-progress-bar" style="height: 100%; width: 4%; background: linear-gradient(90deg, #008060, #10B981); transition: width 0.25s ease;"></div>
+                    </div>
+                    <div id="seed-log-list" style="margin-top: 12px; font-size: 12px; color: #4B5563; max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;"></div>
+                </div>
+
+                <div id="seed-error-box" class="alert-box alert-error" style="display: none; text-align: left;"></div>
+
+                <div id="seed-summary-grid" style="display: none; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 22px; text-align: center;"></div>
+
+                <div id="seed-actions" style="display: none; justify-content: center; gap: 12px; flex-wrap: wrap;">
+                    <a href="../admin" class="btn btn-primary" style="padding: 12px 24px;">Ir al Panel de Administración &rarr;</a>
+                    <a href="../" class="btn btn-secondary" style="padding: 12px 24px;">Ver Tienda Online</a>
+                </div>
+            </div>
+            <script>
+            (function() {
+                var csrf = <?= json_encode($installCsrf) ?>;
+                var scale = <?= json_encode((string)($pending['scale'] ?? 'medium')) ?>;
+                var bar = document.getElementById('seed-progress-bar');
+                var pctLbl = document.getElementById('seed-pct-label');
+                var stageMsg = document.getElementById('seed-stage-msg');
+                var logList = document.getElementById('seed-log-list');
+                var errBox = document.getElementById('seed-error-box');
+                var summaryGrid = document.getElementById('seed-summary-grid');
+                var actions = document.getElementById('seed-actions');
+                var heading = document.getElementById('seed-heading');
+
+                function appendLog(text) {
+                    if (!logList) return;
+                    var row = document.createElement('div');
+                    row.textContent = '• ' + text;
+                    logList.appendChild(row);
+                    logList.scrollTop = logList.scrollHeight;
+                }
+
+                async function runStep(stage, offset) {
+                    try {
+                        var fd = new FormData();
+                        fd.append('action', 'seed_step');
+                        fd.append('_csrf', csrf);
+                        fd.append('scale', scale);
+                        fd.append('stage', stage);
+                        fd.append('offset', String(offset || 0));
+
+                        var resp = await fetch('index.php?action=seed_step', {
+                            method: 'POST',
+                            body: fd,
+                            credentials: 'same-origin'
+                        });
+                        var data = await resp.json();
+                        if (!resp.ok || !data || !data.ok) {
+                            throw new Error((data && data.error) ? data.error : 'Error inesperado en el servidor.');
+                        }
+
+                        var pct = Math.max(4, Math.min(100, Number(data.percent || 0)));
+                        if (bar) bar.style.width = pct + '%';
+                        if (pctLbl) pctLbl.textContent = pct + '%';
+                        if (stageMsg) stageMsg.textContent = data.message || 'Procesando...';
+                        if (data.message) appendLog(data.message + (data.elapsed_ms ? ' (' + data.elapsed_ms + ' ms)' : ''));
+
+                        if (data.done) {
+                            if (heading) heading.textContent = '¡Tienda de Ropa Lista para Exposición!';
+                            if (data.stats && summaryGrid) {
+                                var cards = [
+                                    ['Categorías', data.stats.categories],
+                                    ['Prendas', data.stats.products],
+                                    ['Variantes', data.stats.variants],
+                                    ['Clientes', data.stats.customers],
+                                    ['Pedidos', data.stats.orders],
+                                    ['Reseñas', data.stats.reviews]
+                                ];
+                                summaryGrid.innerHTML = cards.map(function(c) {
+                                    return '<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px;padding:10px;">'
+                                        + '<div style="font-size:18px;font-weight:700;color:#008060;">' + Number(c[1] || 0).toLocaleString('es-PE') + '</div>'
+                                        + '<div style="font-size:11.5px;color:#6B7280;">' + c[0] + '</div></div>';
+                                }).join('');
+                                summaryGrid.style.display = 'grid';
+                            }
+                            if (actions) actions.style.display = 'flex';
+                            return;
+                        }
+
+                        if (data.next_stage) {
+                            setTimeout(function() {
+                                runStep(data.next_stage, data.next_offset || 0);
+                            }, 60);
+                        }
+                    } catch (err) {
+                        if (errBox) {
+                            errBox.style.display = 'flex';
+                            errBox.textContent = 'Error: ' + (err && err.message ? err.message : 'Fallo de conexión.');
+                        }
+                        if (actions) actions.style.display = 'flex';
+                    }
+                }
+
+                runStep('clear', 0);
             })();
             </script>
 

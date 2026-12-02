@@ -11,6 +11,7 @@ use ShopCMS\Core\Settings;
 use ShopCMS\Core\ThemeCustomizer;
 use ShopCMS\Core\Security;
 use ShopCMS\Core\StorefrontExperience;
+use ShopCMS\Core\DemoDataManager;
 use Exception;
 
 class AdminController {
@@ -2688,11 +2689,136 @@ class AdminController {
             $hasPaymentPlugin = !empty($pg);
         } catch (Exception $e) {}
 
+        $dataStats = [];
+        try {
+            $dataStats = DemoDataManager::fromApp()->getStoreStats();
+        } catch (\Throwable $e) {
+            $dataStats = [
+                'categories' => 0, 'products' => 0, 'variants' => 0, 'customers' => 0,
+                'orders' => 0, 'coupons' => 0, 'reviews' => 0, 'kardex' => 0,
+                'subscribers' => 0, 'pages' => 0, 'total_rows' => 0,
+            ];
+        }
+
         $this->render('settings/index', [
             'pageTitle' => 'Ajustes de la Tienda',
             'settings' => $settings,
-            'hasPaymentPlugin' => $hasPaymentPlugin
+            'hasPaymentPlugin' => $hasPaymentPlugin,
+            'dataStats' => $dataStats,
+            'demoPresets' => DemoDataManager::presets(),
+            'initialTab' => (string)($_GET['tab'] ?? ''),
         ]);
+    }
+
+    // ==========================================
+    // HERRAMIENTAS DE DATOS (DEMO ROPA / EXPORTAR / IMPORTAR / LIMPIAR)
+    // ==========================================
+    public function dataToolsSeedStep(): void {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $scale = (string)($_POST['scale'] ?? 'medium');
+            $stage = (string)($_POST['stage'] ?? 'clear');
+            $offset = max(0, (int)($_POST['offset'] ?? 0));
+
+            $dm = DemoDataManager::fromApp();
+            $res = $dm->runSeedStep($scale, $stage, $offset, true);
+            if (!empty($res['done'])) {
+                Settings::clearCache();
+                Security::auditLog('admin_demo_fashion_seeded', [
+                    'scale' => $res['scale'] ?? $scale,
+                    'products' => $res['stats']['products'] ?? 0,
+                    'orders' => $res['stats']['orders'] ?? 0,
+                ]);
+            }
+            echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        } catch (\Throwable $e) {
+            http_response_code(500);
+            echo json_encode([
+                'ok' => false,
+                'error' => 'Error al generar datos de Tienda de Ropa: ' . $e->getMessage(),
+            ], JSON_UNESCAPED_UNICODE);
+        }
+        exit;
+    }
+
+    public function dataToolsExport(): void {
+        $includeTx = (($_GET['include_transactions'] ?? '1') !== '0');
+        $tmpFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shopcms_export_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.zip';
+        try {
+            $dm = DemoDataManager::fromApp();
+            $dm->exportStorePackage($tmpFile, $includeTx);
+
+            $storeSlug = DemoDataManager::slugify(Settings::get('store_name', 'tienda-shopcms'));
+            $downloadName = $storeSlug . '-datos-' . date('Ymd') . '.zip';
+
+            Security::auditLog('admin_store_data_exported', ['include_transactions' => $includeTx]);
+
+            header('Content-Type: application/zip');
+            header('Content-Disposition: attachment; filename="' . $downloadName . '"');
+            header('Content-Length: ' . (string)filesize($tmpFile));
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+            readfile($tmpFile);
+            @unlink($tmpFile);
+            exit;
+        } catch (\Throwable $e) {
+            @unlink($tmpFile);
+            $_SESSION['flash_error'] = 'No se pudo exportar el paquete de datos: ' . $e->getMessage();
+            header('Location: ' . (defined('APP_URL') ? APP_URL : '') . '/admin/settings?tab=data');
+            exit;
+        }
+    }
+
+    public function dataToolsImport(): void {
+        $baseUrl = defined('APP_URL') ? APP_URL : '';
+        $up = $_FILES['store_package_file'] ?? null;
+        if (!$up || !isset($up['error']) || (int)$up['error'] === UPLOAD_ERR_NO_FILE) {
+            $_SESSION['flash_error'] = 'Debes seleccionar un archivo .ZIP o .JSON exportado desde ShopCMS.';
+            header('Location: ' . $baseUrl . '/admin/settings?tab=data');
+            exit;
+        }
+        if ((int)$up['error'] !== UPLOAD_ERR_OK) {
+            $_SESSION['flash_error'] = 'Error al subir el archivo (código PHP: ' . (int)$up['error'] . ').';
+            header('Location: ' . $baseUrl . '/admin/settings?tab=data');
+            exit;
+        }
+
+        $mode = (($_POST['import_mode'] ?? 'replace') === 'merge') ? 'merge' : 'replace';
+        try {
+            $dm = DemoDataManager::fromApp();
+            $res = $dm->importStorePackage((string)$up['tmp_name'], (string)($up['name'] ?? ''), $mode, true);
+            Settings::clearCache();
+            $c = $res['imported'] ?? [];
+            Security::auditLog('admin_store_data_imported', ['mode' => $mode, 'imported' => $c]);
+            $_SESSION['flash_success'] = sprintf(
+                'Importación completada (%s): %s categorías, %s productos, %s variantes, %s clientes, %s pedidos y %s reseñas. Tu cuenta de administrador se mantuvo intacta.',
+                $mode === 'merge' ? 'modo combinar' : 'modo reemplazar',
+                number_format((int)($c['categories'] ?? 0)),
+                number_format((int)($c['products'] ?? 0)),
+                number_format((int)($c['variants'] ?? 0)),
+                number_format((int)($c['customers'] ?? 0)),
+                number_format((int)($c['orders'] ?? 0)),
+                number_format((int)($c['reviews'] ?? 0))
+            );
+        } catch (\Throwable $e) {
+            $_SESSION['flash_error'] = 'Error al importar el paquete: ' . $e->getMessage();
+        }
+        header('Location: ' . $baseUrl . '/admin/settings?tab=data');
+        exit;
+    }
+
+    public function dataToolsClear(): void {
+        $baseUrl = defined('APP_URL') ? APP_URL : '';
+        try {
+            $dm = DemoDataManager::fromApp();
+            $dm->clearStoreData(false);
+            Settings::clearCache();
+            Security::auditLog('admin_store_data_cleared', []);
+            $_SESSION['flash_success'] = 'Todos los datos comerciales (productos, variantes, categorías, clientes, pedidos, cupones, reseñas y Kardex) fueron vaciados. Tu cuenta de administrador, temas, plugins y ajustes se conservaron.';
+        } catch (\Throwable $e) {
+            $_SESSION['flash_error'] = 'No se pudieron limpiar los datos: ' . $e->getMessage();
+        }
+        header('Location: ' . $baseUrl . '/admin/settings?tab=data');
+        exit;
     }
 
     public function settingsSave(): void {

@@ -37,31 +37,39 @@ $scmsInstallBase = ($scmsDetected['path'] !== '' ? $scmsDetected['path'] : '') .
 
 // 1. Verificar si el sistema ya fue instalado o tiene configuración
 if (!file_exists(__DIR__ . '/config.php')) {
-    // Si estamos en entorno local XAMPP estándar y existe la BD shopcms_db, autogenerar config.php
+    // Solo autogenerar config.php si shopcms_db ya existe Y contiene tablas operativas + cuenta admin
     $canAutoConfig = false;
     try {
         $testPdo = new PDO("mysql:host=localhost;port=3306;charset=utf8mb4", "root", "", [PDO::ATTR_TIMEOUT => 2]);
         $hasDb = $testPdo->query("SHOW DATABASES LIKE 'shopcms_db'")->fetch();
         if ($hasDb) {
-            $genKey = bin2hex(random_bytes(16));
-            $detectedAppUrl = $scmsDetected['url'];
-            $defaultConfig = "<?php\n"
-                . "/**\n * ShopCMS Configuration File\n * Configuración local generada automáticamente\n */\n\n"
-                . "define('SHOPCMS_INSTALLED', true);\n"
-                . "define('APP_KEY', " . var_export($genKey, true) . ");\n"
-                . "define('APP_URL', " . var_export($detectedAppUrl, true) . ");\n\n"
-                . "// Credenciales de la Base de Datos Local XAMPP\n"
-                . "define('DB_HOST', 'localhost');\n"
-                . "define('DB_PORT', '3306');\n"
-                . "define('DB_NAME', 'shopcms_db');\n"
-                . "define('DB_USER', 'root');\n"
-                . "define('DB_PASS', '');\n"
-                . "define('DB_PREFIX', 'shop_');\n\n"
-                . "// Configuración de Entorno\n"
-                . "define('APP_ENV', 'development');\n"
-                . "define('APP_DEBUG', false);\n";
-            @file_put_contents(__DIR__ . '/config.php', $defaultConfig);
-            $canAutoConfig = true;
+            $testPdo->exec("USE `shopcms_db`");
+            $hasSettings = $testPdo->query("SHOW TABLES LIKE 'shop_settings'")->fetch();
+            $hasUsers = $testPdo->query("SHOW TABLES LIKE 'shop_users'")->fetch();
+            $hasAdmin = $hasUsers
+                ? (bool)$testPdo->query("SELECT id FROM `shop_users` WHERE role = 'admin' LIMIT 1")->fetch()
+                : false;
+            if ($hasSettings && $hasAdmin) {
+                $genKey = bin2hex(random_bytes(16));
+                $detectedAppUrl = $scmsDetected['url'];
+                $defaultConfig = "<?php\n"
+                    . "/**\n * ShopCMS Configuration File\n * Configuración local generada automáticamente\n */\n\n"
+                    . "define('SHOPCMS_INSTALLED', true);\n"
+                    . "define('APP_KEY', " . var_export($genKey, true) . ");\n"
+                    . "define('APP_URL', " . var_export($detectedAppUrl, true) . ");\n\n"
+                    . "// Credenciales de la Base de Datos Local XAMPP\n"
+                    . "define('DB_HOST', 'localhost');\n"
+                    . "define('DB_PORT', '3306');\n"
+                    . "define('DB_NAME', 'shopcms_db');\n"
+                    . "define('DB_USER', 'root');\n"
+                    . "define('DB_PASS', '');\n"
+                    . "define('DB_PREFIX', 'shop_');\n\n"
+                    . "// Configuración de Entorno\n"
+                    . "define('APP_ENV', 'development');\n"
+                    . "define('APP_DEBUG', false);\n";
+                @file_put_contents(__DIR__ . '/config.php', $defaultConfig);
+                $canAutoConfig = true;
+            }
         }
     } catch (\Throwable $t) {
         $canAutoConfig = false;
@@ -238,9 +246,13 @@ Router::post('/admin/themes/customize/{slug}/save', [AdminController::class, 'th
 Router::post('/admin/themes/customize/{slug}/reset', [AdminController::class, 'themeCustomizeReset']);
 Router::post('/admin/themes/customize/{slug}/upload-asset', [AdminController::class, 'themeCustomizeUploadAsset']);
 
-// Ajustes Generales
+// Ajustes Generales y Herramientas de Datos (Demo / Importación / Exportación)
 Router::get('/admin/settings', [AdminController::class, 'settings']);
 Router::post('/admin/settings/save', [AdminController::class, 'settingsSave']);
+Router::post('/admin/data-tools/seed-step', [AdminController::class, 'dataToolsSeedStep']);
+Router::get('/admin/data-tools/export', [AdminController::class, 'dataToolsExport']);
+Router::post('/admin/data-tools/import', [AdminController::class, 'dataToolsImport']);
+Router::post('/admin/data-tools/clear', [AdminController::class, 'dataToolsClear']);
 
 // Páginas Legales / CMS y Suscriptores Newsletter
 Router::get('/admin/pages', [AdminController::class, 'pages']);
