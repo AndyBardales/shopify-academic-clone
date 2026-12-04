@@ -53,6 +53,51 @@ $buildInvUrl = function(array $overrides = []) use ($baseUrl, $alertFilter, $cat
     padding-top: 9px !important;
     padding-bottom: 9px !important;
 }
+.inv-row-out td {
+    background-color: #FEF2F2;
+}
+.inv-row-low td {
+    background-color: #FFFDF9;
+}
+.inv-variant-total-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #EFF6FF;
+    border: 1px solid #BFDBFE;
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+.inv-variant-total-pill span {
+    font-size: 11.5px;
+    color: #1E40AF;
+}
+.inv-variant-total-pill strong {
+    font-size: 14px;
+    color: #1E3A8A;
+}
+html[data-admin-theme="dark"] .polaris-table tr.inv-row-out td {
+    background-color: rgba(239, 68, 68, 0.13) !important;
+}
+html[data-admin-theme="dark"] .polaris-table tr.inv-row-out:hover td {
+    background-color: rgba(239, 68, 68, 0.2) !important;
+}
+html[data-admin-theme="dark"] .polaris-table tr.inv-row-low td {
+    background-color: rgba(245, 158, 11, 0.12) !important;
+}
+html[data-admin-theme="dark"] .polaris-table tr.inv-row-low:hover td {
+    background-color: rgba(245, 158, 11, 0.19) !important;
+}
+html[data-admin-theme="dark"] .inv-variant-total-pill {
+    background: rgba(59, 130, 246, 0.16) !important;
+    border-color: rgba(96, 165, 250, 0.38) !important;
+}
+html[data-admin-theme="dark"] .inv-variant-total-pill span {
+    color: #93C5FD !important;
+}
+html[data-admin-theme="dark"] .inv-variant-total-pill strong {
+    color: #DBEAFE !important;
+}
 </style>
 
 <!-- CABECERA -->
@@ -252,7 +297,7 @@ $buildInvUrl = function(array $overrides = []) use ($baseUrl, $alertFilter, $cat
                                 $alertState = $p['alert_state'] ?? ($qty == 0 ? 'out' : ($qty <= $threshold ? 'low' : 'ok'));
                                 ?>
                                 <!-- FILA PRINCIPAL DEL PRODUCTO -->
-                                <tr style="<?= $alertState === 'out' ? 'background-color: #FEF2F2;' : ($alertState === 'low' ? 'background-color: #FFFDF9;' : '') ?>">
+                                <tr class="<?= $alertState === 'out' ? 'inv-row-out' : ($alertState === 'low' ? 'inv-row-low' : '') ?>">
                                     <td>
                                         <div style="display: flex; align-items: center; gap: 10px;">
                                             <div style="width: 38px; height: 38px; border-radius: 6px; background: #F3F4F6; border: 1px solid #E5E7EB; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -292,9 +337,9 @@ $buildInvUrl = function(array $overrides = []) use ($baseUrl, $alertFilter, $cat
                                     </td>
                                     <td style="text-align: right;">
                                         <?php if ($hasVars): ?>
-                                            <div style="display: inline-flex; align-items: center; gap: 6px; background: #EFF6FF; border: 1px solid #BFDBFE; padding: 4px 10px; border-radius: 6px;">
-                                                <span style="font-size: 11.5px; color: #1E40AF;">Total variantes:</span>
-                                                <strong id="parent-qty-sum-<?= $pid ?>" style="font-size: 14px; color: #1E3A8A;"><?= $qty ?></strong>
+                                            <div class="inv-variant-total-pill">
+                                                <span>Total variantes:</span>
+                                                <strong id="parent-qty-sum-<?= $pid ?>"><?= $qty ?></strong>
                                             </div>
                                         <?php else: ?>
                                             <div style="display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end;">

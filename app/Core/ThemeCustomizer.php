@@ -107,8 +107,8 @@ class ThemeCustomizer {
                 'title' => 'Calidad, confianza y variedad directo a tu puerta',
                 'subtitle' => 'Descubre nuestra cuidada selección de productos con atención personalizada, garantía oficial y entrega rápida a tu domicilio.',
                 'cta_text' => 'Explorar Catálogo Completo',
-                'bg_color' => '#14532D',
-                'text_color' => '#FFFFFF',
+                'bg_color' => '#F0FDF4',
+                'text_color' => '#14532D',
                 'title_size' => 38,
                 'subtitle_size' => 16,
                 'padding_y' => 64,
@@ -608,6 +608,10 @@ class ThemeCustomizer {
                 background-image: linear-gradient(rgba(0,0,0,0.42), rgba(0,0,0,0.42)), url('<?= htmlspecialchars($safeCssHeroImg, ENT_QUOTES, 'UTF-8') ?>') !important;
                 background-size: cover !important;
                 background-position: center !important;
+                <?php elseif ($themeSlug === 'food-market' && strtoupper(trim($heroBg)) === '#F0FDF4'): ?>
+                background-image: linear-gradient(135deg, #ECFDF5 0%, #FEF9C3 100%) !important;
+                <?php else: ?>
+                background-image: none !important;
                 <?php endif; ?>
             }
             [data-theme-section="hero"] h1, .hero-banner h1, .fashion-hero h1, .market-hero h1 {
@@ -617,6 +621,7 @@ class ThemeCustomizer {
             [data-theme-section="hero"] p, .hero-banner p, .fashion-hero p, .market-hero p {
                 font-size: var(--scms-hero-sub-size) !important;
                 color: var(--scms-hero-text) !important;
+                opacity: 0.88;
             }
             [data-theme-section="featured_products"] .products-grid,
             [data-theme-section="featured_products"] .fashion-grid,

@@ -17,7 +17,7 @@ $baseUrl = defined('APP_URL') ? APP_URL : '';
         } catch (e) {}
     })();
     </script>
-    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/polaris.css?v=20261202a">
+    <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/polaris.css?v=20261203b">
     <link rel="stylesheet" href="<?= $baseUrl ?>/assets/css/shopcms-guard.css?v=20261202a">
 </head>
 <body>

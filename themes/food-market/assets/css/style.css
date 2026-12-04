@@ -146,7 +146,8 @@ a {
 }
 
 .market-hero-content {
-    max-width: 620px;
+    max-width: 680px;
+    margin: 0 auto;
 }
 
 .market-hero-tag {
@@ -154,7 +155,7 @@ a {
     align-items: center;
     gap: 6px;
     background: var(--color-accent-light);
-    color: var(--color-accent);
+    color: #92400E;
     font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
@@ -175,7 +176,7 @@ a {
 
 .market-hero p {
     font-size: 17px;
-    color: var(--color-text-muted);
+    color: #3F3F46;
     margin-bottom: 26px;
 }
 

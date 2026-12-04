@@ -48,6 +48,25 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
 .review-item-card:last-child {
     border-bottom: none;
 }
+.review-item-card.is-hidden {
+    background: #FAFBFB;
+    opacity: 0.85;
+}
+.review-item-card.is-featured {
+    background: #F9FEFC;
+    border-left: 3px solid #008060;
+}
+html[data-admin-theme="dark"] .review-item-card.is-hidden {
+    background: #141C2B !important;
+    opacity: 0.8;
+}
+html[data-admin-theme="dark"] .review-item-card.is-featured {
+    background: rgba(16, 185, 129, 0.08) !important;
+    border-left: 3px solid #10B981;
+}
+html[data-admin-theme="dark"] .review-item-card.is-featured:hover {
+    background: rgba(16, 185, 129, 0.14) !important;
+}
 .reply-template-chip {
     background: #F9FAFB;
     border: 1px solid #E5E7EB;
@@ -248,7 +267,7 @@ $buildReviewUrl = function(array $overrides = []) use ($baseUrl, $statusFilter, 
                     $isVerified = !empty($r['is_verified_buyer']);
                     $hasReply = !empty(trim((string)($r['admin_reply'] ?? '')));
                     ?>
-                    <div class="review-item-card" style="<?= $isHidden ? 'background: #FAFBFB; opacity: 0.85;' : ($isFeatured ? 'background: #F9FEFC;' : '') ?>">
+                    <div class="review-item-card<?= $isHidden ? ' is-hidden' : ($isFeatured ? ' is-featured' : '') ?>">
                         <!-- CABECERA DE RESEÑA -->
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;">
                             <div>

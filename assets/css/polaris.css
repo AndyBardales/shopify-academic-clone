@@ -682,20 +682,34 @@ html[data-admin-theme="dark"] select option {
 }
 
 /* Badges & Alerts */
+html[data-admin-theme="dark"] .badge-success {
+  background-color: rgba(16, 185, 129, 0.18);
+  color: #6EE7B7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
 html[data-admin-theme="dark"] .badge-warning {
   background-color: rgba(245, 158, 11, 0.18);
   color: #FCD34D;
-  border-color: rgba(251, 191, 36, 0.35);
+  border: 1px solid rgba(251, 191, 36, 0.35);
 }
 
 html[data-admin-theme="dark"] .badge-danger {
   background-color: rgba(239, 68, 68, 0.18);
   color: #FCA5A5;
+  border: 1px solid rgba(248, 113, 113, 0.35);
 }
 
 html[data-admin-theme="dark"] .badge-info {
   background-color: rgba(59, 130, 246, 0.18);
   color: #93C5FD;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+}
+
+html[data-admin-theme="dark"] .badge[style*="background: #E5E7EB" i],
+html[data-admin-theme="dark"] .badge[style*="background:#E5E7EB" i] {
+  background-color: #334155 !important;
+  color: #CBD5E1 !important;
 }
 
 html[data-admin-theme="dark"] .alert-message.success {
@@ -861,29 +875,36 @@ html[data-admin-theme="dark"] .polaris-content div[style*="background:#E5E7EB" i
   background-color: #334155 !important;
 }
 
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #ECFDF5" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background:#ECFDF5" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #F0FDF4" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #E8F5E9" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #F6FBF9" i] {
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #ECFDF5" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background:#ECFDF5" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background-color: #ECFDF5" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #F0FDF4" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #E8F5E9" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #F6FBF9" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #F9FEFC" i] {
   background-color: rgba(16, 185, 129, 0.14) !important;
 }
 
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FEF2F2" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background:#FEF2F2" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FDEDED" i] {
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #FEF2F2" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background:#FEF2F2" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background-color: #FEF2F2" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #FDEDED" i] {
   background-color: rgba(239, 68, 68, 0.15) !important;
 }
 
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #EFF6FF" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #EBF5FA" i] {
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #EFF6FF" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background-color: #EFF6FF" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #EBF5FA" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #F4F9FD" i] {
   background-color: rgba(59, 130, 246, 0.15) !important;
 }
 
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FEF3C7" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FFF5EA" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FFFBEB" i],
-html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, td, th, li):not(.badge)[style*="background: #FFFDF9" i] {
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #FEF3C7" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background-color: #FEF3C7" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #FFF5EA" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #FFFBEB" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background: #FFFDF9" i],
+html[data-admin-theme="dark"] .polaris-content :is(div, section, article, aside, form, p, span, a, button, tr, td, th, li):not(.badge)[style*="background-color: #FFFDF9" i] {
   background-color: rgba(245, 158, 11, 0.15) !important;
 }
 
