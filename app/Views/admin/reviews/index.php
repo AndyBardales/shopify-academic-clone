@@ -67,6 +67,19 @@ html[data-admin-theme="dark"] .review-item-card.is-featured {
 html[data-admin-theme="dark"] .review-item-card.is-featured:hover {
     background: rgba(16, 185, 129, 0.14) !important;
 }
+.review-featured-btn.is-active {
+    background: #FEF3C7;
+    color: #92400E;
+    border-color: #FDE68A;
+}
+html[data-admin-theme="dark"] .review-featured-btn.is-active {
+    background: rgba(245, 158, 11, 0.2) !important;
+    color: #FCD34D !important;
+    border-color: rgba(251, 191, 36, 0.45) !important;
+}
+html[data-admin-theme="dark"] .review-featured-btn.is-active:hover {
+    background: rgba(245, 158, 11, 0.3) !important;
+}
 .reply-template-chip {
     background: #F9FAFB;
     border: 1px solid #E5E7EB;
@@ -405,7 +418,7 @@ html[data-admin-theme="dark"] .review-item-card.is-featured:hover {
 
                                 <form method="POST" action="<?= $baseUrl ?>/admin/reviews/toggle-featured/<?= $r['id'] ?>" style="display: inline;">
                                     <?= \ShopCMS\Core\Security::csrfField() ?>
-                                    <button type="submit" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 5px; <?= $isFeatured ? 'background: #FEF3C7; color: #92400E; border-color: #FDE68A;' : 'color: #6B7280;' ?>" title="<?= $isFeatured ? 'Quitar de reseñas destacadas' : 'Fijar arriba en la página del producto' ?>">
+                                    <button type="submit" class="btn btn-secondary btn-sm review-featured-btn<?= $isFeatured ? ' is-active' : '' ?>" style="display: inline-flex; align-items: center; gap: 5px;<?= !$isFeatured ? ' color: #6B7280;' : '' ?>" title="<?= $isFeatured ? 'Quitar de reseñas destacadas' : 'Fijar arriba en la página del producto' ?>">
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="<?= $isFeatured ? '#F59E0B' : 'none' ?>" stroke="currentColor" stroke-width="2">
                                             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                                         </svg>
